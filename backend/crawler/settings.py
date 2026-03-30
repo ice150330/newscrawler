@@ -5,7 +5,7 @@ Scrapy项目设置文件
 import sys
 from pathlib import Path
 
-# 添加项目根目录到路径
+# 添加项目根目录到路径（backend 目录）
 BASE_DIR = Path(__file__).parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
