@@ -1,13 +1,15 @@
 """
 Web视图和API路由
+前后端分离架构 - 纯API
 """
 
 import json
 import logging
 from datetime import datetime, timedelta
 
-from flask import Blueprint, render_template, jsonify, request
+from flask import Blueprint, jsonify, request, send_from_directory
 from sqlalchemy import func
+from flask_cors import CORS
 
 from database.models import (
     get_db_session, NewsArticle, SentimentAnalysis, 
@@ -19,42 +21,10 @@ from config.settings import Config
 logger = logging.getLogger(__name__)
 
 # 创建蓝图
-main_bp = Blueprint("main", __name__)
 api_bp = Blueprint("api", __name__)
 
-
-# ====================
-# 页面路由
-# ====================
-
-@main_bp.route("/")
-def index():
-    """首页"""
-    return render_template("index.html")
-
-
-@main_bp.route("/dashboard")
-def dashboard():
-    """数据大屏"""
-    return render_template("dashboard.html")
-
-
-@main_bp.route("/spiders")
-def spiders_page():
-    """爬虫管理页面"""
-    return render_template("spiders.html")
-
-
-@main_bp.route("/articles")
-def articles_page():
-    """文章列表页面"""
-    return render_template("articles.html")
-
-
-@main_bp.route("/analysis")
-def analysis_page():
-    """分析页面"""
-    return render_template("analysis.html")
+# 启用CORS
+CORS(api_bp, resources={r"/*": {"origins": "*"}})
 
 
 # ====================
@@ -97,8 +67,8 @@ def get_stats():
         return jsonify({
             "success": True,
             "data": {
-                "total_articles": total_articles,
-                "today_articles": today_articles,
+                "totalArticles": total_articles,
+                "todayArticles": today_articles,
                 "sentiment": sentiment_data,
                 "sources": source_data,
             }
@@ -140,9 +110,7 @@ def run_spider():
     if not spider_name:
         return jsonify({"success": False, "error": "未指定爬虫"})
     
-    # TODO: 实现爬虫启动逻辑
-    # 可以使用CrawlerProcess或CrawlerRunner
-    
+    # TODO: 实现异步爬虫启动
     logger.info(f"启动爬虫: {spider_name}")
     
     return jsonify({
@@ -281,7 +249,7 @@ def get_sentiment_trend():
     session = get_db_session()
     
     try:
-        # 最近7天
+        # 最近N天
         days = request.args.get("days", 7, type=int)
         end_date = datetime.now()
         start_date = end_date - timedelta(days=days)
@@ -319,7 +287,7 @@ def get_hot_keywords():
     session = get_db_session()
     
     try:
-        # 最近7天
+        # 最近N天
         days = request.args.get("days", 7, type=int)
         since = datetime.now() - timedelta(days=days)
         
