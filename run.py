@@ -6,6 +6,7 @@
 import argparse
 import sys
 import os
+import uvicorn
 
 # 添加项目路径
 project_root = os.path.dirname(os.path.abspath(__file__))
@@ -21,15 +22,18 @@ def init_db():
 
 
 def run_web():
-    """启动Web服务"""
-    print("正在启动Web服务...")
-    from web import create_app
-    
-    app = create_app()
-    print("✅ Web服务已启动")
+    """启动 Web 服务（FastAPI）"""
+    print("正在启动 Web 服务...")
     print("🌐 访问地址: http://localhost:5888")
+    print("📚 API 文档: http://localhost:5888/docs")
     
-    app.run(host="0.0.0.0", port=5888, debug=True)
+    uvicorn.run(
+        "web.api:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        reload_dirs=[project_root]
+    )
 
 
 def run_spider(spider_name: str = None):
@@ -89,7 +93,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
-  python run.py web              # 启动Web服务
+  python run.py web              # 启动 Web 服务
   python run.py spider sina      # 启动新浪爬虫
   python run.py spider           # 启动所有爬虫
   python run.py init             # 初始化数据库
@@ -99,13 +103,13 @@ def main():
     
     subparsers = parser.add_subparsers(dest="command", help="可用命令")
     
-    # init命令
+    # init 命令
     subparsers.add_parser("init", help="初始化数据库")
     
-    # web命令
-    subparsers.add_parser("web", help="启动Web服务")
+    # web 命令
+    subparsers.add_parser("web", help="启动 Web 服务")
     
-    # spider命令
+    # spider 命令
     spider_parser = subparsers.add_parser("spider", help="启动爬虫")
     spider_parser.add_argument(
         "name",
@@ -113,10 +117,10 @@ def main():
         help="爬虫名称，不指定则启动全部"
     )
     
-    # list命令
+    # list 命令
     subparsers.add_parser("list", help="列出所有爬虫")
     
-    # analysis命令
+    # analysis 命令
     subparsers.add_parser("analysis", help="运行分析任务")
     
     args = parser.parse_args()

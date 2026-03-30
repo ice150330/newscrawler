@@ -1,107 +1,68 @@
 <template>
-  <div class="spiders-page">
-    <el-card>
-      <template #header>
-        <div class="card-header">
-          <span>爬虫管理</span>
-          <el-button type="primary" @click="refresh">
-            <el-icon><Refresh /></el-icon>刷新
-          </el-button>
-        </div>
-      </template>
-      
-      <el-table :data="spiderStore.spiders" v-loading="spiderStore.loading">
-        <el-table-column type="index" width="50" />
-        <el-table-column prop="name" label="爬虫名称" width="150" />
-        <el-table-column prop="source_name" label="新闻源" />
-        <el-table-column prop="description" label="描述" />
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'">
-              {{ row.enabled ? '已启用' : '已禁用' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button 
-              type="primary" 
-              size="small"
-              :loading="spiderStore.running[row.name]"
-              @click="startSpider(row)"
-              :disabled="!row.enabled"
-            >
-              启动
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-    
-    <!-- 说明 -->
-    <el-card class="mt-4">
-      <template #header>
-        <span>使用说明</span>
-      </template>
-      <el-timeline>
-        <el-timeline-item type="primary">
-          <h4>启动爬虫</h4>
-          <p>点击"启动"按钮开始采集新闻数据。爬虫会自动访问新闻网站并提取文章。</p>
-        </el-timeline-item>
-        <el-timeline-item type="success">
-          <h4>数据分析</h4>
-          <p>采集完成后，系统会自动进行情感分析和关键词提取。</p>
-        </el-timeline-item>
-        <el-timeline-item type="warning">
-          <h4>查看结果</h4>
-          <p>在"数据大屏"和"文章列表"中查看采集和分析结果。</p>
-        </el-timeline-item>
-      </el-timeline>
-    </el-card>
-  </div>
+  <n-card>
+    <template #header>
+      <div class="flex items-center justify-between">
+        <span class="text-lg font-medium">爬虫管理</span>
+        <n-button type="primary" @click="refresh">
+          <iconify-icon icon="ep:refresh" class="mr-1" />
+          刷新
+        </n-button>
+      </div>
+    </template>
+
+    <n-data-table :columns="columns" :data="spiderStore.spiders" :loading="spiderStore.loading" />
+
+    <n-divider />
+
+    <n-timeline>
+      <n-timeline-item type="info" title="启动爬虫" content="点击启动按钮开始采集新闻数据" />
+      <n-timeline-item type="success" title="数据分析" content="采集完成后自动进行情感分析" />
+      <n-timeline-item type="warning" title="查看结果" content="在数据大屏和文章列表中查看结果" />
+    </n-timeline>
+  </n-card>
 </template>
 
-<script setup>
-import { onMounted } from 'vue'
-import { useSpiderStore } from '@/stores/spider'
+<script setup lang="ts">
+import { h, onMounted } from 'vue';
+import { Icon } from '@iconify/vue';
+import type { DataTableColumns } from 'naive-ui';
+import { useSpiderStore } from '@/stores';
+import type { Spider } from '@/typings/api';
 
-const spiderStore = useSpiderStore()
+const spiderStore = useSpiderStore();
+const IconifyIcon = Icon;
 
-// 启动爬虫
-const startSpider = async (row) => {
-  await spiderStore.startSpider(row.name)
-}
+const columns: DataTableColumns<Spider> = [
+  { title: '爬虫名称', key: 'name' },
+  { title: '新闻源', key: 'sourceName' },
+  { title: '描述', key: 'description' },
+  {
+    title: '状态',
+    key: 'enabled',
+    render(row) {
+      return h('n-tag', { type: row.enabled ? 'success' : 'default' }, row.enabled ? '已启用' : '已禁用');
+    }
+  },
+  {
+    title: '操作',
+    key: 'actions',
+    render(row) {
+      return h('n-button', {
+        type: 'primary',
+        size: 'small',
+        disabled: !row.enabled,
+        loading: spiderStore.runningMap[row.name],
+        onClick: () => spiderStore.startSpider(row.name)
+      }, '启动');
+    }
+  }
+];
 
-// 刷新
-const refresh = () => {
-  spiderStore.fetchSpiders()
+function refresh() {
+  spiderStore.fetchSpiders();
 }
 
 onMounted(() => {
-  spiderStore.fetchSpiders()
-})
+  spiderStore.fetchSpiders();
+});
 </script>
-
-<style scoped lang="scss">
-.spiders-page {
-  .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  
-  .mt-4 {
-    margin-top: 20px;
-  }
-  
-  h4 {
-    margin: 0 0 8px 0;
-    font-weight: 600;
-  }
-  
-  p {
-    margin: 0;
-    color: #666;
-  }
-}
-</style>

@@ -290,7 +290,7 @@ db_manager = DatabaseManager()
 def init_database():
     """初始化数据库（创建表）"""
     db_manager.init_db()
-    print(f"✅ 数据库初始化完成: {Config.DATABASE.get_database_url()}")
+    print(f"[OK] Database initialized: {Config.DATABASE.get_database_url()}")
 
 
 def get_db_session() -> Session:
