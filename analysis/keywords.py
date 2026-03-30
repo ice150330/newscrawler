@@ -4,7 +4,8 @@
 """
 
 import logging
-from typing import List, Tuple
+from typing import List, Tuple, Dict
+from collections import Counter
 
 import jieba
 import jieba.analyse
@@ -177,7 +178,3 @@ class KeywordExtractor:
             all_words.extend(words)
         
         return dict(Counter(all_words).most_common(100))
-
-
-# 添加类型提示
-from typing import Dict
