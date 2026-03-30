@@ -1,34 +1,133 @@
-# Crawler Project
+# 多源新闻舆情分析系统
 
-这是一个爬虫项目。
+[![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://www.python.org/)
+[![Scrapy](https://img.shields.io/badge/Scrapy-2.11+-green.svg)](https://scrapy.org/)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## 项目简介
+> 基于Scrapy的新闻采集与舆情分析系统，支持多源新闻爬取、情感分析、主题建模和可视化展示。
 
-本项目用于数据采集和处理。
+## ✨ 功能特性
 
-## 软件架构
+- 🕷️ **多源新闻采集** - 支持新浪、中新网、观察者网等多个新闻源
+- 😊 **情感分析** - 基于SnowNLP的中文情感分析
+- 🔑 **关键词提取** - TF-IDF算法提取关键词
+- 📊 **主题建模** - LDA算法发现新闻主题
+- 📈 **趋势预测** - Prophet时间序列预测
+- 🌐 **Web管理** - Flask可视化界面，实时监控
+- 📱 **数据大屏** - ECharts图表展示舆情趋势
 
-软件架构说明
+## 📁 项目结构
 
-## 安装教程
+```
+crawler/
+├── config/           # 配置模块
+├── crawler/          # Scrapy核心
+├── spiders/          # 爬虫模块
+├── database/         # 数据库模型
+├── analysis/         # 分析模块
+├── web/              # Web服务
+├── data/             # 数据目录
+└── docs/             # 项目文档
+```
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 🚀 快速开始
 
-## 使用说明
+### 环境要求
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+- Python 3.9+
+- SQLite / MySQL
 
-## 参与贡献
+### 安装依赖
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+```bash
+# 克隆项目
+git clone https://gitee.com/w150330/crawler.git
+cd crawler
 
-## 更新记录
+# 创建虚拟环境
+python -m venv venv
+venv\Scripts\activate  # Windows
+# source venv/bin/activate  # Linux/Mac
 
-- 2026-03-30: 初始化项目，完善README
+# 安装依赖
+pip install -r requirements.txt
+```
+
+### 初始化
+
+```bash
+# 初始化数据库
+python run.py init
+```
+
+### 启动Web服务
+
+```bash
+python run.py web
+```
+
+访问 http://localhost:5000
+
+### 启动爬虫
+
+```bash
+# 查看可用爬虫
+python run.py list
+
+# 启动新浪爬虫
+python run.py spider sina
+
+# 启动所有爬虫
+python run.py spider
+```
+
+## 📊 数据模型
+
+### 核心实体
+
+- **NewsArticle** - 新闻文章
+- **SentimentAnalysis** - 情感分析结果
+- **Keyword** - 关键词
+- **Topic** - 主题（LDA）
+- **DailyStats** - 每日统计
+
+## 🔧 配置说明
+
+编辑 `config/settings.py`：
+
+```python
+# 数据库配置
+DatabaseConfig.DB_TYPE = "sqlite"  # sqlite 或 mysql
+
+# 启用爬虫
+NewsSourceConfig.SOURCES["sina"]["enabled"] = True
+
+# 爬虫延迟（秒）
+CrawlerConfig.REQUEST_DELAY = 1
+```
+
+## 📚 项目文档
+
+- [可行性分析报告](docs/可行性分析报告.md)
+- [项目开题报告](docs/项目开题报告.md)
+- [开发文档](docs/开发文档.md)
+
+## 🤝 贡献指南
+
+1. Fork 本仓库
+2. 创建 Feature 分支 (`git checkout -b feature/AmazingFeature`)
+3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
+4. 推送到分支 (`git push origin feature/AmazingFeature`)
+5. 打开 Pull Request
+
+## 📄 许可协议
+
+本项目基于 MIT 协议开源，详见 [LICENSE](LICENSE) 文件。
+
+## ⚠️ 免责声明
+
+本项目仅供学习和研究使用，请遵守相关网站的 robots.txt 协议和使用条款。
+
+---
+
+**项目地址**: https://gitee.com/w150330/crawler
