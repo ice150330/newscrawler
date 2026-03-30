@@ -27,9 +27,9 @@ def run_web():
     
     app = create_app()
     print("✅ Web服务已启动")
-    print("🌐 访问地址: http://localhost:5000")
+    print("🌐 访问地址: http://localhost:5888")
     
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5888, debug=True)
 
 
 def run_spider(spider_name: str = None):

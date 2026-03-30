@@ -36,11 +36,11 @@ export default defineConfig({
     },
   },
   server: {
-    port: 3000,
+    port: 8555,
     open: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: 'http://localhost:5888',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
