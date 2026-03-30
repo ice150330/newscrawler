@@ -28,7 +28,7 @@ class BaseNewsSpider(scrapy.Spider):
     """
     
     # 基础配置（子类覆盖）
-    name = "base"  # 爬虫名称
+    name = ""  # 子类必须覆盖此属性
     source = ""    # 新闻源标识
     source_name = ""  # 新闻源显示名称
     
@@ -125,16 +125,50 @@ class BaseNewsSpider(scrapy.Spider):
         item["title"] = kwargs.get("title", "")
         item["content"] = kwargs.get("content", "")
         
-        # 选填字段
+        # SEO信息
         item["summary"] = kwargs.get("summary", "")
+        item["description"] = kwargs.get("description", "")
+        
+        # 来源信息
         item["source"] = kwargs.get("source", self.source)
         item["source_name"] = kwargs.get("source_name", self.source_name)
         item["author"] = kwargs.get("author", "")
+        item["editor"] = kwargs.get("editor", "")
+        item["origin_source"] = kwargs.get("origin_source", "")
+        
+        # 时间信息
         item["publish_time"] = kwargs.get("publish_time")
+        item["crawl_time"] = kwargs.get("crawl_time", datetime.now())
+        
+        # 分类信息
         item["category"] = kwargs.get("category", "")
+        item["subcategory"] = kwargs.get("subcategory", "")
         item["tags"] = kwargs.get("tags", "")
+        item["keywords_meta"] = kwargs.get("keywords_meta", "")
+        
+        # 文章属性
+        item["article_type"] = kwargs.get("article_type", "original")
+        item["location"] = kwargs.get("location", "")
+        
+        # 互动数据
+        item["view_count"] = kwargs.get("view_count", 0)
+        item["comment_count"] = kwargs.get("comment_count", 0)
+        item["like_count"] = kwargs.get("like_count", 0)
+        item["share_count"] = kwargs.get("share_count", 0)
+        
+        # 媒体信息
+        item["thumbnail"] = kwargs.get("thumbnail", "")
+        item["images"] = kwargs.get("images", [])
+        item["videos"] = kwargs.get("videos", [])
+        
+        # 原始数据
         item["raw_html"] = kwargs.get("raw_html", "")
-        item["crawl_time"] = datetime.now()
+        
+        # 计算字段
+        item["url_hash"] = item.compute_url_hash()
+        item["content_hash"] = item.compute_content_hash()
+        item["word_count"] = item.compute_word_count()
+        item["read_time"] = item.compute_read_time()
         
         return item
     
@@ -198,6 +232,62 @@ class BaseNewsSpider(scrapy.Spider):
         text = text.replace("\u3000", " ")  # 全角空格
         
         return text.strip()
+    
+    def extract_images(self, response, selectors: list) -> list:
+        """
+        从页面提取图片列表
+        
+        Args:
+            response: Scrapy Response
+            selectors: CSS选择器列表
+            
+        Returns:
+            图片URL列表
+        """
+        images = []
+        for selector in selectors:
+            img_elements = response.css(selector)
+            for img in img_elements:
+                src = img.xpath("@src").get() or img.xpath("@data-src").get()
+                if src:
+                    src = urljoin(response.url, src)
+                    images.append(src)
+        return list(set(images))  # 去重
+    
+    def extract_videos(self, response, selectors: list) -> list:
+        """
+        从页面提取视频列表
+        
+        Args:
+            response: Scrapy Response
+            selectors: CSS选择器列表
+            
+        Returns:
+            视频URL列表
+        """
+        videos = []
+        for selector in selectors:
+            video_elements = response.css(selector)
+            for video in video_elements:
+                src = video.xpath("@src").get()
+                if src:
+                    src = urljoin(response.url, src)
+                    videos.append(src)
+        return list(set(videos))
+    
+    def extract_meta_content(self, response, name: str) -> str:
+        """
+        提取meta标签内容
+        
+        Args:
+            response: Scrapy Response
+            name: meta标签的name属性值
+            
+        Returns:
+            meta内容
+        """
+        content = response.css(f'meta[name="{name}"]::attr(content)').get()
+        return content.strip() if content else ""
     
     def is_duplicate_url(self, url: str) -> bool:
         """

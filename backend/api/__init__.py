@@ -27,6 +27,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     """创建 FastAPI 应用"""
+    app = FastAPI(lifespan=lifespan)
 
     # 确定前端构建目录（前端在项目根目录的 ../frontend）
     frontend_dir = os.path.join(

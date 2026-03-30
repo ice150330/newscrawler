@@ -21,6 +21,11 @@ class CrawlerConfig:
     REQUEST_DELAY = 1  # 请求间隔（秒）
     MAX_RETRIES = 3  # 最大重试次数
 
+    # 日志配置
+    LOG_LEVEL = "INFO"
+    LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    LOG_DIR = BASE_DIR / "logs"
+
     # User-Agent列表
     USER_AGENTS = [
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -96,21 +101,12 @@ class NewsSourceConfig:
             ],
             "update_interval": 300,
         },
-        "guancha": {
-            "name": "观察者网",
+        "xinhua": {
+            "name": "新华网",
             "enabled": True,
-            "base_url": "https://www.guancha.cn",
+            "base_url": "https://www.xinhuanet.com",
             "list_urls": [
-                "https://www.guancha.cn/mainnews-yw/list_1.shtml",
-            ],
-            "update_interval": 600,
-        },
-        "thepaper": {
-            "name": "澎湃新闻",
-            "enabled": False,  # 默认禁用，需要处理动态加载
-            "base_url": "https://www.thepaper.cn",
-            "list_urls": [
-                "https://www.thepaper.cn/",
+                "https://www.xinhuanet.com/",
             ],
             "update_interval": 300,
         },

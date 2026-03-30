@@ -19,14 +19,14 @@ def init_db():
     from database.models import init_database
 
     init_database()
-    print("✅ 数据库初始化完成")
+    print("[OK] 数据库初始化完成")
 
 
 def run_web():
     """启动 Web 服务（FastAPI）"""
     print("正在启动 Web 服务...")
-    print("🌐 访问地址: http://localhost:8000")
-    print("📚 API 文档: http://localhost:8000/docs")
+    print("访问地址: http://localhost:8000")
+    print("API 文档: http://localhost:8000/docs")
 
     uvicorn.run(
         "api:app", host="0.0.0.0", port=8000, reload=True, reload_dirs=[project_root]
@@ -49,14 +49,14 @@ def run_spider(spider_name: str = None):
         if spider_class:
             process.crawl(spider_class)
         else:
-            print(f"❌ 爬虫 {spider_name} 不存在")
+            print(f"[ERROR] 爬虫 {spider_name} 不存在")
             return
     else:
         # 启动所有启用的爬虫
         for name, spider_class in get_all_spiders().items():
             process.crawl(spider_class)
 
-    print("✅ 爬虫已启动，开始采集...")
+    print("[OK] 爬虫已启动，开始采集...")
     process.start()
 
 
@@ -65,12 +65,12 @@ def list_spiders():
     from spiders import get_all_spiders
     from config.settings import Config
 
-    print("\n📋 可用爬虫列表:")
+    print("\n可用爬虫列表:")
     print("-" * 50)
 
     for name, spider_class in get_all_spiders().items():
         config = Config.NEWS_SOURCES.SOURCES.get(name, {})
-        enabled = "✅" if config.get("enabled", False) else "❌"
+        enabled = "[ON]" if config.get("enabled", False) else "[OFF]"
         print(f"{enabled} {name:15s} - {spider_class.source_name}")
 
     print("-" * 50)
