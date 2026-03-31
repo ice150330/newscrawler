@@ -38,7 +38,13 @@
 
     <!-- 日志查看器模态框 -->
     <n-modal v-model:show="showLogModal" preset="card" title="爬虫日志" style="width: 800px">
-      <n-log :rows="spiderLogs" style="height: 400px; background: #1e1e1e; color: #d4d4d4;" />
+      <n-scrollbar style="height: 400px;">
+        <div style="background: #1e1e1e; color: #d4d4d4; padding: 16px; font-family: monospace;">
+          <div v-for="(log, index) in spiderLogs" :key="index" style="margin-bottom: 8px;">
+            {{ log }}
+          </div>
+        </div>
+      </n-scrollbar>
       <template #footer>
         <n-button @click="showLogModal = false">关闭</n-button>
       </template>
