@@ -36,6 +36,17 @@
       <n-timeline-item type="warning" title="查看结果" content="在数据大屏和文章列表中查看结果" />
     </n-timeline>
 
+    <!-- 配置对话框 -->
+    <SpiderConfigModal
+      v-model:show="showConfigModal"
+      :spider-name="selectedSpider?.name || ''"
+      :initial-config="{
+        enabled: selectedSpider?.enabled ?? true,
+        update_interval: 300
+      }"
+      @save="handleSaveConfig"
+    />
+
     <!-- 日志查看器模态框 -->
     <n-modal v-model:show="showLogModal" preset="card" title="爬虫日志" style="width: 800px">
       <n-scrollbar style="height: 400px;">
@@ -59,6 +70,7 @@ import type { DataTableColumns } from 'naive-ui';
 import { useSpiderStore } from '@/stores';
 import type { Spider } from '@/typings/api';
 import SpiderActions from './components/spider-actions.vue';
+import SpiderConfigModal from './components/spider-config-modal.vue';
 
 const spiderStore = useSpiderStore();
 const IconifyIcon = Icon;
@@ -67,6 +79,10 @@ const IconifyIcon = Icon;
 const showLogModal = ref(false);
 const spiderLogs = ref<string[]>([]);
 const currentSpider = ref<string>('');
+
+// 配置对话框相关
+const showConfigModal = ref(false);
+const selectedSpider = ref<Spider | null>(null);
 
 // 统计信息计算属性
 const runningCount = computed(() => {
@@ -77,7 +93,7 @@ const enabledCount = computed(() => {
   return spiderStore.spiders.filter(s => s.enabled).length;
 });
 
-const todayCount = ref(0); // 实际应该从后端获取
+const todayCount = computed(() => spiderStore.todayArticles);
 
 const columns: DataTableColumns<Spider> = [
   { title: '爬虫名称', key: 'name' },
@@ -97,7 +113,7 @@ const columns: DataTableColumns<Spider> = [
     render(row) {
       return h(SpiderActions, {
         enabled: row.enabled,
-        loading: spiderStore.runningMap[row.name],
+        loading: spiderStore.runningMap[row.name] ?? false,
         onStart: () => spiderStore.startSpider(row.name),
         onConfig: () => openConfig(row),
         onStop: () => stopSpider(row.name),
@@ -109,13 +125,23 @@ const columns: DataTableColumns<Spider> = [
 
 function refresh() {
   spiderStore.fetchSpiders();
-  // 模拟获取今日采集数
-  todayCount.value = Math.floor(Math.random() * 100);
+  spiderStore.fetchSpiderStats();
 }
 
 function openConfig(row: Spider) {
-  // 打开配置对话框的逻辑
-  window.$message?.info(`配置爬虫: ${row.name}`);
+  selectedSpider.value = row;
+  showConfigModal.value = true;
+}
+
+async function handleSaveConfig(name: string, config: { enabled: boolean; update_interval: number }) {
+  const res = await spiderStore.updateConfig(name, config);
+  if (res.success !== false) {
+    window.$message?.success('配置已保存');
+    // 刷新列表
+    spiderStore.fetchSpiders();
+  } else {
+    window.$message?.error(res.message || '保存失败');
+  }
 }
 
 function stopSpider(name: string) {
@@ -138,6 +164,6 @@ function openLogs(spiderName: string) {
 
 onMounted(() => {
   spiderStore.fetchSpiders();
-  todayCount.value = Math.floor(Math.random() * 100);
+  spiderStore.fetchSpiderStats();
 });
 </script>

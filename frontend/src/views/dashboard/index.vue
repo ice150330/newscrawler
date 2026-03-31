@@ -116,6 +116,8 @@ function initKeywordChart() {
   }));
   initKeywordChartInstance({
     tooltip: {},
+    xAxis: { show: false, min: 0, max: 9 },
+    yAxis: { show: false, min: 0, max: 2 },
     series: [{
       type: 'scatter',
       symbolSize: (d: number[]) => d[2] / 10,

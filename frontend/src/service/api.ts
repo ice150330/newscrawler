@@ -30,7 +30,18 @@ export function deleteArticle(id: number): Promise<ApiResponse<void>> {
 
 // 新闻源相关
 export function fetchSources(): Promise<ApiResponse<Source[]>> {
-  return request.get('/sources');
+  return fetchStats().then(res => {
+    const sources = res.data?.sources || {};
+    const sourceList = Object.keys(sources).map(name => ({
+      id: name,
+      name: name,
+      enabled: true
+    }));
+    return {
+      ...res,
+      data: sourceList
+    };
+  });
 }
 
 // 统计相关

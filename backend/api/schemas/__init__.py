@@ -4,7 +4,7 @@ Pydantic 数据模型
 """
 
 from .article import Article, ArticleList, ArticleDetail, ArticleQuery
-from .spider import Spider, SpiderRunRequest, SpiderRunResponse
+from .spider import Spider, SpiderRunRequest, SpiderRunResponse, SpiderConfigUpdate
 from .stats import StatsData, TrendData, SourceStats, SentimentStats
 from .sentiment import SentimentData, SentimentDetail
 from .keyword import Keyword, KeywordWeight
@@ -12,12 +12,13 @@ from .common import ResponseModel, PaginationParams, ListResponse
 
 __all__ = [
     "Article",
-    "ArticleList", 
+    "ArticleList",
     "ArticleDetail",
     "ArticleQuery",
     "Spider",
     "SpiderRunRequest",
     "SpiderRunResponse",
+    "SpiderConfigUpdate",
     "StatsData",
     "TrendData",
     "SourceStats",

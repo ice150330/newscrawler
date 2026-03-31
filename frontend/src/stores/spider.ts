@@ -1,12 +1,13 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
-import { fetchSpiders, startSpider, getSpiderStatus } from '@/service/api';
+import { fetchSpiders, startSpider, getSpiderStatus, fetchStats, updateSpiderConfig } from '@/service/api';
 import type { Spider } from '@/typings/api';
 
 export const useSpiderStore = defineStore('spider', () => {
   const spiders = ref<Spider[]>([]);
   const loading = ref(false);
   const runningMap = ref<Record<string, boolean>>({});
+  const todayArticles = ref(0);
 
   async function fetchSpiderList() {
     loading.value = true;
@@ -46,11 +47,39 @@ export const useSpiderStore = defineStore('spider', () => {
     }, 2000);
   }
 
+  async function fetchSpiderStats() {
+    try {
+      const { data } = await fetchStats();
+      if (data) {
+        todayArticles.value = data.todayArticles || 0;
+      }
+    } catch {
+      // 静默失败，保持当前值
+    }
+  }
+
+  async function updateConfig(name: string, config: { enabled?: boolean; update_interval?: number }) {
+    const res = await updateSpiderConfig(name, config);
+    if (res.success !== false) {
+      // 更新本地数据
+      const spider = spiders.value.find(s => s.name === name);
+      if (spider) {
+        if (config.enabled !== undefined) {
+          spider.enabled = config.enabled;
+        }
+      }
+    }
+    return res;
+  }
+
   return {
     spiders,
     loading,
     runningMap,
+    todayArticles,
     fetchSpiders: fetchSpiderList,
-    startSpider: startSpiderByName
+    startSpider: startSpiderByName,
+    fetchSpiderStats,
+    updateConfig
   };
 });
