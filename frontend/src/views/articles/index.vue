@@ -26,6 +26,7 @@
       :data="articleStore.articles"
       :loading="articleStore.loading"
       :pagination="pagination"
+      striped
       remote
       @update:page="handlePageChange"
       @update:page-size="handlePageSizeChange"
@@ -38,13 +39,16 @@ import { reactive, ref, onMounted, h, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { useArticleStore } from '@/stores';
-import { deleteArticle } from '@/service/api';
+import { deleteArticle, fetchSources } from '@/service/api';
+import { debounce } from '@/utils';
 import type { Article, ArticleQuery } from '@/typings/api';
 import type { DataTableColumns } from 'naive-ui';
+import { useMessage } from 'naive-ui';
 
 const router = useRouter();
 const articleStore = useArticleStore();
 const IconifyIcon = Icon;
+const message = useMessage();
 
 const searchForm = reactive({
   keyword: '',
@@ -53,12 +57,7 @@ const searchForm = reactive({
   dateRange: null as [number, number] | null
 });
 
-const sourceOptions = [
-  { label: '新浪新闻', value: 'sina' },
-  { label: '中国新闻网', value: 'chinanews' },
-  { label: '观察者网', value: 'guancha' },
-  { label: '澎湃新闻', value: 'thepaper' }
-];
+const sourceOptions = ref<{ label: string; value: string }[]>([]);
 
 const sentimentOptions = [
   { label: '正面', value: 'positive' },
@@ -125,10 +124,12 @@ function buildQuery(): ArticleQuery {
   };
 }
 
-function handleSearch() {
+const handleSearch = debounce(() => {
   page.value = 1;
-  articleStore.fetchArticles(buildQuery());
-}
+  articleStore.fetchArticles(buildQuery()).catch((error: any) => {
+    message.error('搜索失败: ' + (error?.message || '未知错误'));
+  });
+}, 300);
 
 function handleReset() {
   searchForm.keyword = '';
@@ -154,16 +155,36 @@ function handleView(id: number) {
 }
 
 async function handleDelete(id: number) {
-  if (!confirm('确定要删除这篇文章吗？')) return;
-  await deleteArticle(id);
-  articleStore.fetchArticles(buildQuery());
+  try {
+    if (!confirm('确定要删除这篇文章吗？')) return;
+    await deleteArticle(id);
+    message.success('删除成功');
+    await articleStore.fetchArticles(buildQuery());
+  } catch (error: any) {
+    message.error('删除失败: ' + (error?.message || '未知错误'));
+  }
 }
 
 function handleRefresh() {
   articleStore.fetchArticles(buildQuery());
 }
 
-onMounted(() => {
-  articleStore.fetchArticles(buildQuery());
+onMounted(async () => {
+  // 获取文章列表
+  articleStore.fetchArticles(buildQuery()).catch((error: any) => {
+    message.error('加载文章失败: ' + (error?.message || '未知错误'));
+  });
+
+  // 获取新闻源列表
+  try {
+    const { data } = await fetchSources();
+    sourceOptions.value = data.map((s: any) => ({
+      label: s.name,
+      value: s.id
+    }));
+  } catch (error: any) {
+    console.error('获取新闻源失败:', error);
+    message.warning('获取新闻源列表失败');
+  }
 });
 </script>

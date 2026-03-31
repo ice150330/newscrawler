@@ -117,3 +117,11 @@ export interface SourceData {
   name: string;
   count: number;
 }
+
+// 新闻源
+export interface Source {
+  id: string;
+  name: string;
+  description?: string;
+  enabled: boolean;
+}
