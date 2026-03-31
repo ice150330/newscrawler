@@ -1,6 +1,7 @@
 import request from './request';
 import type {
   ApiResponse,
+  Article,
   ArticleDetail,
   ArticleQuery,
   ArticleListResponse,
@@ -17,6 +18,10 @@ export function fetchArticles(params?: ArticleQuery): Promise<ApiResponse<Articl
 
 export function fetchArticle(id: number): Promise<ApiResponse<ArticleDetail>> {
   return request.get(`/articles/${id}`);
+}
+
+export function fetchRelatedArticles(articleId: number): Promise<ApiResponse<Article[]>> {
+  return request.get(`/articles/${articleId}/related`);
 }
 
 export function deleteArticle(id: number): Promise<ApiResponse<void>> {
