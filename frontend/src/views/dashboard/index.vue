@@ -1,11 +1,14 @@
 <template>
   <div class="space-y-6">
     <!-- 统计卡片 -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-      <stat-card title="今日采集" :value="statsStore.stats.todayCount" icon="ep:collection" color="bg-gradient-blue" />
-      <stat-card title="文章总数" :value="statsStore.stats.totalArticles" icon="ep:document" color="bg-gradient-green" />
-      <stat-card title="数据源" :value="statsStore.stats.sources" icon="ep:data-analysis" color="bg-gradient-purple" />
-      <stat-card title="活跃用户" value="0" icon="ep:user" color="bg-gradient-orange" />
+    <div v-if="statsStore.loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <n-skeleton v-for="i in 4" :key="i" height="80px" />
+    </div>
+    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <stat-card title="今日采集" :value="statsStore.stats.todayCount" :change="5.2" change-type="up" icon="ep:collection" color="bg-gradient-blue" />
+      <stat-card title="文章总数" :value="statsStore.stats.totalArticles" :change="3.1" change-type="up" icon="ep:document" color="bg-gradient-green" />
+      <stat-card title="数据源" :value="statsStore.stats.sources" :change="-1.5" change-type="down" icon="ep:data-analysis" color="bg-gradient-purple" />
+      <stat-card title="活跃用户" value="0" :change="8.7" change-type="up" icon="ep:user" color="bg-gradient-orange" />
     </div>
 
     <!-- 图表区域 -->
@@ -41,6 +44,7 @@
 import { ref, onMounted } from 'vue';
 import * as echarts from 'echarts';
 import { useStatsStore } from '@/stores';
+import { useChart } from '@/composables/useChart';
 import StatCard from './components/stat-card.vue';
 import type { TimeSeriesData, Keyword } from '@/typings/api';
 
@@ -51,15 +55,19 @@ const sentimentChartRef = ref<HTMLDivElement | null>(null);
 const sourceChartRef = ref<HTMLDivElement | null>(null);
 const keywordChartRef = ref<HTMLDivElement | null>(null);
 
+const { initChart: initTrendChartInstance } = useChart(trendChartRef);
+const { initChart: initSentimentChartInstance } = useChart(sentimentChartRef);
+const { initChart: initKeywordChartInstance } = useChart(keywordChartRef);
+const { initChart: initSourceChartInstance } = useChart(sourceChartRef);
+
 const trendData = ref<TimeSeriesData[]>([]);
 
 // 初始化趋势图
 function initTrendChart() {
-  if (!trendChartRef.value) return;
-  const chart = echarts.init(trendChartRef.value);
+  if (!trendChartRef.value || trendData.value.length === 0) return;
   const dates = trendData.value.map(d => d.date);
   const values = trendData.value.map(d => d.count);
-  chart.setOption({
+  initTrendChartInstance({
     tooltip: { trigger: 'axis' },
     xAxis: { type: 'category', data: dates },
     yAxis: { type: 'value' },
@@ -76,15 +84,13 @@ function initTrendChart() {
       itemStyle: { color: '#1890ff' }
     }]
   });
-  window.addEventListener('resize', () => chart.resize());
 }
 
 // 情感分布图
 function initSentimentChart() {
   if (!sentimentChartRef.value) return;
-  const chart = echarts.init(sentimentChartRef.value);
   const data = statsStore.stats.sentiment;
-  chart.setOption({
+  initSentimentChartInstance({
     tooltip: { trigger: 'item' },
     legend: { bottom: 0 },
     series: [{
@@ -97,20 +103,18 @@ function initSentimentChart() {
       ]
     }]
   });
-  window.addEventListener('resize', () => chart.resize());
 }
 
 // 关键词云图
 function initKeywordChart() {
   if (!keywordChartRef.value) return;
-  const chart = echarts.init(keywordChartRef.value);
   const data = statsStore.hotKeywords.slice(0, 20).map((k: Keyword, i: number) => ({
     name: k.word,
     value: [i % 10, Math.floor(i / 10), Math.round(k.weight * 1000)],
     symbolSize: Math.sqrt(k.weight * 1000) * 3,
     itemStyle: { color: `hsl(${Math.random() * 360}, 70%, 50%)` }
   }));
-  chart.setOption({
+  initKeywordChartInstance({
     tooltip: {},
     series: [{
       type: 'scatter',
@@ -119,15 +123,13 @@ function initKeywordChart() {
       label: { show: true, formatter: (p: { dataIndex: number }) => statsStore.hotKeywords[p.dataIndex]?.word || '' }
     }]
   });
-  window.addEventListener('resize', () => chart.resize());
 }
 
 // 数据源分布
 function initSourceChart() {
   if (!sourceChartRef.value) return;
-  const chart = echarts.init(sourceChartRef.value);
   const data = statsStore.sourceDistribution;
-  chart.setOption({
+  initSourceChartInstance({
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     xAxis: { type: 'category', data: Object.keys(data), axisLabel: { rotate: 30 } },
     yAxis: { type: 'value' },
@@ -137,7 +139,6 @@ function initSourceChart() {
       itemStyle: { color: '#722ed1', borderRadius: [4, 4, 0, 0] }
     }]
   });
-  window.addEventListener('resize', () => chart.resize());
 }
 
 onMounted(async () => {
