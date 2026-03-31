@@ -1,12 +1,14 @@
 import request from './request';
-import type { 
-  ApiResponse, 
-  ArticleDetail, 
+import type {
+  ApiResponse,
+  Article,
+  ArticleDetail,
   ArticleQuery,
   ArticleListResponse,
-  StatsData, 
+  StatsData,
   Spider,
-  Topic
+  Topic,
+  Source
 } from '@/typings/api';
 
 // 文章相关
@@ -18,8 +20,17 @@ export function fetchArticle(id: number): Promise<ApiResponse<ArticleDetail>> {
   return request.get(`/articles/${id}`);
 }
 
+export function fetchRelatedArticles(articleId: number): Promise<ApiResponse<Article[]>> {
+  return request.get(`/articles/${articleId}/related`);
+}
+
 export function deleteArticle(id: number): Promise<ApiResponse<void>> {
   return request.delete(`/articles/${id}`);
+}
+
+// 新闻源相关
+export function fetchSources(): Promise<ApiResponse<Source[]>> {
+  return request.get('/sources');
 }
 
 // 统计相关

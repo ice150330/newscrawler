@@ -1,3 +1,4 @@
+/// <reference types="vitest" />
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vueJsx from '@vitejs/plugin-vue-jsx';
@@ -84,6 +85,14 @@ export default defineConfig(({ mode }) => {
             'vue-vendor': ['vue', 'vue-router', 'pinia']
           }
         }
+      }
+    },
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      include: ['src/**/*.spec.ts'],
+      deps: {
+        inline: ['naive-ui']
       }
     }
   };
