@@ -14,7 +14,7 @@
       label-width="120"
     >
       <n-form-item label="爬虫名称">
-        <n-input v-model:value="spiderName" disabled />
+        <n-input :value="spiderName" disabled />
       </n-form-item>
 
       <n-form-item label="启用状态" path="enabled">

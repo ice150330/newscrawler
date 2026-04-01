@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
-import { fetchSpiders, startSpider, getSpiderStatus, fetchStats, updateSpiderConfig } from '@/service/api';
+import { fetchSpiders, startSpider, getSpiderStatus, updateSpiderConfig } from '@/service/api/spider';
+import { fetchStats } from '@/service/api/stats';
 import type { Spider } from '@/typings/api';
 
 export const useSpiderStore = defineStore('spider', () => {

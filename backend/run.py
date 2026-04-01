@@ -1,12 +1,11 @@
 """
 项目启动脚本
-提供多种启动方式
+提供命令行工具启动爬虫和运行分析
 """
 
 import argparse
 import sys
 import os
-import uvicorn
 
 # 添加项目路径
 project_root = os.path.dirname(os.path.abspath(__file__))
@@ -20,17 +19,6 @@ def init_db():
 
     init_database()
     print("[OK] 数据库初始化完成")
-
-
-def run_web():
-    """启动 Web 服务（FastAPI）"""
-    print("正在启动 Web 服务...")
-    print("访问地址: http://localhost:8000")
-    print("API 文档: http://localhost:8000/docs")
-
-    uvicorn.run(
-        "api:app", host="0.0.0.0", port=8000, reload=True, reload_dirs=[project_root]
-    )
 
 
 def run_spider(spider_name: str = None):
@@ -78,23 +66,64 @@ def list_spiders():
 
 def run_analysis():
     """运行分析任务"""
-    print("正在运行分析任务...")
-    # TODO: 实现对已有数据的分析
-    print("✅ 分析完成")
+    from database.models import get_db_session, NewsArticle
+    from analysis.sentiment import SentimentAnalyzer
+    from analysis.keywords import KeywordExtractor
+    from analysis.topics import TopicModeler
+
+    session = get_db_session()
+
+    try:
+        # 获取未分析的文章
+        articles = session.query(NewsArticle).filter_by(is_analyzed=False).all()
+
+        if not articles:
+            print("[INFO] 没有需要分析的文章")
+            return
+
+        print(f"[INFO] 开始分析 {len(articles)} 篇文章...")
+
+        # 初始化分析器
+        sentiment_analyzer = SentimentAnalyzer()
+        keyword_extractor = KeywordExtractor()
+
+        for article in articles:
+            # 情感分析
+            if article.content:
+                result = sentiment_analyzer.analyze(article.content)
+                print(f"[情感分析] {article.title[:30]}... - {result['label']}")
+
+            # 关键词提取
+            if article.content:
+                keywords = keyword_extractor.extract(article.content)
+                print(
+                    f"[关键词] {article.title[:30]}... - {', '.join([k[0] for k in keywords[:3]])}"
+                )
+
+            article.is_analyzed = True
+
+        session.commit()
+        print("[OK] 分析完成")
+
+    except Exception as e:
+        print(f"[ERROR] 分析失败: {e}")
+        session.rollback()
+    finally:
+        session.close()
 
 
 def main():
     """主函数"""
     parser = argparse.ArgumentParser(
-        description="新闻舆情分析系统",
+        description="新闻舆情分析系统 - 命令行工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
-  python run.py web              # 启动 Web 服务
   python run.py spider sina      # 启动新浪爬虫
   python run.py spider           # 启动所有爬虫
   python run.py init             # 初始化数据库
   python run.py list             # 列出所有爬虫
+  python run.py analysis         # 运行分析任务
         """,
     )
 
@@ -102,9 +131,6 @@ def main():
 
     # init 命令
     subparsers.add_parser("init", help="初始化数据库")
-
-    # web 命令
-    subparsers.add_parser("web", help="启动 Web 服务")
 
     # spider 命令
     spider_parser = subparsers.add_parser("spider", help="启动爬虫")
@@ -125,8 +151,6 @@ def main():
     # 执行命令
     if args.command == "init":
         init_db()
-    elif args.command == "web":
-        run_web()
     elif args.command == "spider":
         run_spider(args.name)
     elif args.command == "list":

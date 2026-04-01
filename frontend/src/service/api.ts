@@ -70,7 +70,7 @@ export function startSpider(name: string): Promise<ApiResponse<{ task_id: string
 
 // 以下API后端暂未实现，预留接口
 export function getSpiderStatus(_taskId: string): Promise<ApiResponse<{ status: string; progress: number }>> {
-  return Promise.resolve({ data: { status: 'running', progress: 50 }, code: 200, message: 'success' } as ApiResponse<{ status: string; progress: number }>);
+  return Promise.resolve({ data: { status: 'running', progress: 50 }, success: true, message: 'success' });
 }
 
 export function fetchSentimentDistribution(): Promise<ApiResponse<{ positive: number; neutral: number; negative: number }>> {
@@ -89,13 +89,13 @@ export function fetchSourceDistribution(): Promise<ApiResponse<Record<string, nu
 
 // 话题相关（预留）
 export function fetchTopics(): Promise<ApiResponse<Topic[]>> {
-  return Promise.resolve({ data: [], code: 200, message: 'success' } as ApiResponse<Topic[]>);
+  return Promise.resolve({ data: [], success: true, message: 'success' });
 }
 
 export function fetchTopic(_id: number): Promise<ApiResponse<Topic>> {
-  return Promise.resolve({ data: null as unknown as Topic, code: 200, message: 'success' } as ApiResponse<Topic>);
+  return Promise.resolve({ data: null as unknown as Topic, success: true, message: 'success' });
 }
 
 export function extractTopics(_params: { hours?: number; min_articles?: number }): Promise<ApiResponse<Topic[]>> {
-  return Promise.resolve({ data: [], code: 200, message: 'success' } as ApiResponse<Topic[]>);
+  return Promise.resolve({ data: [], success: true, message: 'success' });
 }
