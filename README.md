@@ -83,30 +83,20 @@ chmod +x start.sh
 ./start.sh
 
 # 方式二：命令行启动
-
-# 快速启动（推荐，无需 Redis）
 cd backend
-python run.py init     # 首次运行初始化数据库
-python run.py start    # 快速启动 Web 服务
+python run.py              # 启动后端服务（默认端口 8000）
+python run.py --port 3000 # 指定端口
+python run.py --init      # 初始化数据库
 
-# 完整启动（需要 Redis）
-python run.py web      # 启动 Web 服务
-python run.py worker   # 启动 Celery Worker（需要 Redis）
-
-# 开发模式（热重载）
-python run.py web --reload
-
-# 启动前端开发服务器（在 frontend 目录）
+# 启动前端（在 frontend 目录）
+cd frontend
 npm run dev
 ```
 
-**启动模式说明：**
-
-| 模式 | 命令 | 说明 | 依赖 |
-|------|------|------|------|
-| 快速启动 | `python run.py start` | 仅启动 Web 服务，爬虫/分析在线程中同步执行 | 无 |
-| 标准 Web | `python run.py web` | 启动 Web 服务 | 无 |
-| Celery Worker | `python run.py worker` | 异步任务处理服务 | Redis |
+**说明：**
+- 后端自动使用 SQLite 作为任务队列（无需 Redis）
+- 如果 SQLite 不可用，自动回退到内存模式
+- 最终回退到线程池模式，确保零外部依赖
 
 后端运行在 http://localhost:8000  
 前端运行在 http://localhost:5173  
@@ -158,45 +148,21 @@ python run.py analysis
 
 ## 📚 命令行工具
 
-后端提供了完整的命令行工具，支持以下命令：
-
 ```bash
 cd backend
 
-# 初始化数据库
-python run.py init
-
-# Web 服务
-python run.py web              # 启动 FastAPI 服务
-python run.py web --reload    # 开发模式（热重载）
-python run.py web --port 3000 # 指定端口
-
-# Celery Worker（异步任务）
-python run.py worker          # 启动 Celery Worker
-
-# 开发模式（Web + Worker）
-python run.py dev             # 同时启动 Web 和 Worker
-
-# 爬虫管理
-python run.py list            # 列出所有爬虫
-python run.py spider sina     # 启动新浪爬虫
-python run.py spider          # 启动所有爬虫
-
-# 分析任务
-python run.py analysis        # 运行分析任务
+# 启动服务
+python run.py              # 启动后端服务
+python run.py --port 3000  # 指定端口
+python run.py --init       # 初始化数据库
 ```
 
-## ⚙️ 系统架构
+所有操作通过前端界面完成：
+- **爬虫管理**：前端 "爬虫管理" 页面启动/停止爬虫
+- **数据分析**：前端 "舆情分析" 页面运行分析任务
+- **系统监控**：前端自动显示系统状态
 
-### 后端服务
-
-| 服务 | 说明 | 默认端口 |
-|------|------|----------|
-| FastAPI | Web API 服务 | 8000 |
-| Celery Worker | 异步任务处理器 | - |
-| Redis | Celery 消息队列 | 6379 |
-
-### API 接口
+## 🏗️ 系统架构
 
 | 路径 | 说明 |
 |------|------|

@@ -2,7 +2,7 @@
 # 新闻舆情分析系统 - Linux/Mac 启动脚本
 
 echo "========================================"
-echo "新闻舆情分析系统启动脚本"
+echo "新闻舆情分析系统"
 echo "========================================"
 
 cd "$(dirname "$0")/backend"
@@ -18,46 +18,15 @@ if [ ! -d "venv" ]; then
 fi
 
 # 初始化数据库（首次运行）
-if [ ! -f "data/news.db" ]; then
+if [ ! -f "data/news_crawler.db" ]; then
     echo "[INFO] 初始化数据库..."
-    venv/bin/python run.py init
+    venv/bin/python run.py --init
 fi
 
 echo ""
-echo "选择启动模式:"
-echo "  1. 快速启动（推荐，无需 Redis）"
-echo "  2. 启动后端 Web 服务"
-echo "  3. 启动爬虫 (命令行)"
-echo "  4. 运行分析 (命令行)"
+echo "启动后端服务..."
+echo "访问地址: http://localhost:8000"
+echo "API文档: http://localhost:8000/docs"
 echo ""
 
-read -p "请输入选项 (1-4): " choice
-
-case $choice in
-    1)
-        echo "[INFO] 快速启动后端服务..."
-        venv/bin/python run.py start
-        ;;
-    2)
-        echo "[INFO] 启动 Web 服务（支持热重载）..."
-        venv/bin/python run.py web --reload
-        ;;
-    3)
-        echo "[INFO] 列出可用爬虫:"
-        venv/bin/python run.py list
-        read -p "请输入爬虫名称 (留空启动全部): " spider_name
-        if [ -z "$spider_name" ]; then
-            venv/bin/python run.py spider
-        else
-            venv/bin/python run.py spider $spider_name
-        fi
-        ;;
-    4)
-        echo "[INFO] 运行分析任务..."
-        venv/bin/python run.py analysis
-        ;;
-    *)
-        echo "[ERROR] 无效选项"
-        exit 1
-        ;;
-esac
+venv/bin/python run.py

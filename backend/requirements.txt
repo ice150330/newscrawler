@@ -33,10 +33,12 @@ numpy>=1.24.0
 pandas>=2.0.0
 
 # ====================
-# 任务队列依赖（简化异步）
+# 任务队列依赖（Celery + SQLite/Memory）
 # ====================
 celery>=5.3.0
-redis>=4.5.0
+kombu>=5.3.0
+# SQLite broker 支持（可选，无 Redis 时自动使用内存模式）
+# pip install kombu-sqlalchemy
 
 # ====================
 # 工具依赖
