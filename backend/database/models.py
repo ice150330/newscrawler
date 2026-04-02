@@ -1,6 +1,6 @@
 """
 数据库模型定义
-使用SQLAlchemy ORM
+使用SQLAlchemy 2.0+ ORM与Mapped类型注解
 """
 
 from datetime import datetime
@@ -8,7 +8,6 @@ from typing import Optional, List
 
 from sqlalchemy import (
     create_engine,
-    Column,
     Integer,
     String,
     Text,
@@ -18,14 +17,23 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     JSON,
+    Engine,
 )
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker, relationship, Session
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    mapped_column,
+    relationship,
+    Session,
+    sessionmaker,
+)
 
 from config.settings import Config
 
-# 创建基类
-Base = declarative_base()
+
+# 创建基类（SQLAlchemy 2.0风格）
+class Base(DeclarativeBase):
+    pass
 
 
 class NewsArticle(Base):
@@ -33,70 +41,104 @@ class NewsArticle(Base):
 
     __tablename__ = "news_articles"
 
-    id = Column(Integer, primary_key=True, autoincrement=True, comment="自增ID")
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True, comment="自增ID"
+    )
 
     # 基础信息
-    url = Column(String(512), unique=True, nullable=False, comment="文章URL")
-    url_hash = Column(String(32), index=True, comment="URL哈希(MD5)")
-    title = Column(String(512), nullable=False, comment="标题")
-    content = Column(Text, comment="正文内容")
-    summary = Column(Text, comment="摘要")
-    description = Column(String(500), comment="SEO描述")
+    url: Mapped[str] = mapped_column(
+        String(512), unique=True, nullable=False, comment="文章URL"
+    )
+    url_hash: Mapped[Optional[str]] = mapped_column(
+        String(32), index=True, comment="URL哈希(MD5)"
+    )
+    title: Mapped[str] = mapped_column(String(512), nullable=False, comment="标题")
+    content: Mapped[Optional[str]] = mapped_column(Text, comment="正文内容")
+    summary: Mapped[Optional[str]] = mapped_column(Text, comment="摘要")
+    description: Mapped[Optional[str]] = mapped_column(String(500), comment="SEO描述")
 
     # 来源信息
-    source = Column(String(50), nullable=False, comment="新闻源标识")
-    source_name = Column(String(100), comment="新闻源名称")
-    author = Column(String(100), comment="作者")
-    editor = Column(String(100), comment="编辑")
-    origin_source = Column(String(200), comment="原始来源")
+    source: Mapped[str] = mapped_column(
+        String(50), nullable=False, comment="新闻源标识"
+    )
+    source_name: Mapped[Optional[str]] = mapped_column(
+        String(100), comment="新闻源名称"
+    )
+    author: Mapped[Optional[str]] = mapped_column(String(100), comment="作者")
+    editor: Mapped[Optional[str]] = mapped_column(String(100), comment="编辑")
+    origin_source: Mapped[Optional[str]] = mapped_column(
+        String(200), comment="原始来源"
+    )
 
     # 时间信息
-    publish_time = Column(DateTime, comment="发布时间")
-    crawl_time = Column(DateTime, default=datetime.now, comment="爬取时间")
-    update_time = Column(DateTime, onupdate=datetime.now, comment="更新时间")
+    publish_time: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, comment="发布时间"
+    )
+    crawl_time: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, comment="爬取时间"
+    )
+    update_time: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, onupdate=datetime.now, comment="更新时间"
+    )
 
     # 分类信息
-    category = Column(String(50), comment="一级分类")
-    subcategory = Column(String(50), comment="二级分类")
-    tags = Column(String(500), comment="标签，逗号分隔")
-    keywords_meta = Column(String(500), comment="SEO关键词")
+    category: Mapped[Optional[str]] = mapped_column(String(50), comment="一级分类")
+    subcategory: Mapped[Optional[str]] = mapped_column(String(50), comment="二级分类")
+    tags: Mapped[Optional[str]] = mapped_column(String(500), comment="标签，逗号分隔")
+    keywords_meta: Mapped[Optional[str]] = mapped_column(
+        String(500), comment="SEO关键词"
+    )
 
     # 文章属性
-    article_type = Column(
+    article_type: Mapped[str] = mapped_column(
         String(20), default="original", comment="文章类型: original/reprint"
     )
-    word_count = Column(Integer, default=0, comment="字数")
-    read_time = Column(Integer, default=0, comment="预计阅读时间(分钟)")
-    location = Column(String(100), comment="地理位置/地域")
+    word_count: Mapped[int] = mapped_column(Integer, default=0, comment="字数")
+    read_time: Mapped[int] = mapped_column(
+        Integer, default=0, comment="预计阅读时间(分钟)"
+    )
+    location: Mapped[Optional[str]] = mapped_column(
+        String(100), comment="地理位置/地域"
+    )
 
     # 互动数据
-    view_count = Column(Integer, default=0, comment="阅读量")
-    comment_count = Column(Integer, default=0, comment="评论数")
-    like_count = Column(Integer, default=0, comment="点赞数")
-    share_count = Column(Integer, default=0, comment="分享数")
+    view_count: Mapped[int] = mapped_column(Integer, default=0, comment="阅读量")
+    comment_count: Mapped[int] = mapped_column(Integer, default=0, comment="评论数")
+    like_count: Mapped[int] = mapped_column(Integer, default=0, comment="点赞数")
+    share_count: Mapped[int] = mapped_column(Integer, default=0, comment="分享数")
 
     # 媒体信息
-    thumbnail = Column(String(512), comment="缩略图URL")
-    images = Column(JSON, comment="图片列表")
-    videos = Column(JSON, comment="视频列表")
+    thumbnail: Mapped[Optional[str]] = mapped_column(String(512), comment="缩略图URL")
+    images: Mapped[Optional[dict]] = mapped_column(JSON, comment="图片列表")
+    videos: Mapped[Optional[dict]] = mapped_column(JSON, comment="视频列表")
 
     # 内容哈希（用于去重）
-    content_hash = Column(String(32), index=True, comment="内容哈希(MD5)")
+    content_hash: Mapped[Optional[str]] = mapped_column(
+        String(32), index=True, comment="内容哈希(MD5)"
+    )
 
     # 原始数据
-    raw_html = Column(Text, comment="原始HTML")
+    raw_html: Mapped[Optional[str]] = mapped_column(Text, comment="原始HTML")
 
     # 状态
-    is_analyzed = Column(Boolean, default=False, comment="是否已分析")
-    is_deleted = Column(Boolean, default=False, comment="是否删除")
-    is_duplicate = Column(Boolean, default=False, comment="是否重复")
+    is_analyzed: Mapped[bool] = mapped_column(
+        Boolean, default=False, comment="是否已分析"
+    )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否删除")
+    is_duplicate: Mapped[bool] = mapped_column(
+        Boolean, default=False, comment="是否重复"
+    )
 
     # 关联关系
-    sentiment = relationship(
+    sentiment: Mapped[Optional["SentimentAnalysis"]] = relationship(
         "SentimentAnalysis", back_populates="article", uselist=False
     )
-    keywords = relationship("Keyword", back_populates="article")
-    topics = relationship("TopicAssignment", back_populates="article")
+    keywords: Mapped[List["Keyword"]] = relationship(
+        "Keyword", back_populates="article"
+    )
+    topics: Mapped[List["TopicAssignment"]] = relationship(
+        "TopicAssignment", back_populates="article"
+    )
 
     # 索引
     __table_args__ = (
@@ -108,7 +150,7 @@ class NewsArticle(Base):
         Index("idx_content_hash", "content_hash"),
     )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<NewsArticle(id={self.id}, title={self.title[:30]}...)>"
 
 
@@ -117,33 +159,49 @@ class SentimentAnalysis(Base):
 
     __tablename__ = "sentiment_analysis"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    article_id = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    article_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("news_articles.id"), unique=True, nullable=False
     )
 
     # 标题情感
-    title_sentiment_score = Column(Float, comment="标题情感得分 0-1")
-    title_sentiment_label = Column(String(20), comment="标题情感标签")
+    title_sentiment_score: Mapped[Optional[float]] = mapped_column(
+        Float, comment="标题情感得分 0-1"
+    )
+    title_sentiment_label: Mapped[Optional[str]] = mapped_column(
+        String(20), comment="标题情感标签"
+    )
 
     # 正文情感
-    content_sentiment_score = Column(Float, comment="正文情感得分 0-1")
-    content_sentiment_label = Column(String(20), comment="正文情感标签")
+    content_sentiment_score: Mapped[Optional[float]] = mapped_column(
+        Float, comment="正文情感得分 0-1"
+    )
+    content_sentiment_label: Mapped[Optional[str]] = mapped_column(
+        String(20), comment="正文情感标签"
+    )
 
     # 综合情感
-    overall_sentiment_score = Column(Float, comment="综合情感得分")
-    overall_sentiment_label = Column(String(20), comment="综合情感标签")
+    overall_sentiment_score: Mapped[Optional[float]] = mapped_column(
+        Float, comment="综合情感得分"
+    )
+    overall_sentiment_label: Mapped[Optional[str]] = mapped_column(
+        String(20), comment="综合情感标签"
+    )
 
     # 细粒度情感（可选）
-    emotion_details = Column(JSON, comment="细粒度情感详情")
+    emotion_details: Mapped[Optional[dict]] = mapped_column(
+        JSON, comment="细粒度情感详情"
+    )
 
     # 分析时间
-    analysis_time = Column(DateTime, default=datetime.now)
+    analysis_time: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     # 关联
-    article = relationship("NewsArticle", back_populates="sentiment")
+    article: Mapped["NewsArticle"] = relationship(
+        "NewsArticle", back_populates="sentiment"
+    )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<SentimentAnalysis(article_id={self.article_id}, label={self.overall_sentiment_label})>"
 
 
@@ -152,15 +210,19 @@ class Keyword(Base):
 
     __tablename__ = "keywords"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    article_id = Column(Integer, ForeignKey("news_articles.id"), nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    article_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("news_articles.id"), nullable=False
+    )
 
-    keyword = Column(String(100), nullable=False, comment="关键词")
-    weight = Column(Float, comment="权重/TF-IDF值")
-    pos_tag = Column(String(20), comment="词性标注")
+    keyword: Mapped[str] = mapped_column(String(100), nullable=False, comment="关键词")
+    weight: Mapped[Optional[float]] = mapped_column(Float, comment="权重/TF-IDF值")
+    pos_tag: Mapped[Optional[str]] = mapped_column(String(20), comment="词性标注")
 
     # 关联
-    article = relationship("NewsArticle", back_populates="keywords")
+    article: Mapped["NewsArticle"] = relationship(
+        "NewsArticle", back_populates="keywords"
+    )
 
     # 索引
     __table_args__ = (
@@ -168,7 +230,7 @@ class Keyword(Base):
         Index("idx_article_keyword", "article_id", "keyword"),
     )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Keyword(keyword={self.keyword}, weight={self.weight:.4f})>"
 
 
@@ -177,24 +239,30 @@ class Topic(Base):
 
     __tablename__ = "topics"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    topic_id = Column(Integer, unique=True, nullable=False, comment="主题编号")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    topic_id: Mapped[int] = mapped_column(
+        Integer, unique=True, nullable=False, comment="主题编号"
+    )
 
     # 主题信息
-    name = Column(String(100), comment="主题名称/标签")
-    keywords = Column(Text, comment="主题关键词，逗号分隔")
-    description = Column(Text, comment="主题描述")
+    name: Mapped[Optional[str]] = mapped_column(String(100), comment="主题名称/标签")
+    keywords: Mapped[Optional[str]] = mapped_column(
+        Text, comment="主题关键词，逗号分隔"
+    )
+    description: Mapped[Optional[str]] = mapped_column(Text, comment="主题描述")
 
     # 统计
-    article_count = Column(Integer, default=0, comment="文章数量")
+    article_count: Mapped[int] = mapped_column(Integer, default=0, comment="文章数量")
 
     # 创建时间
-    created_time = Column(DateTime, default=datetime.now)
+    created_time: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     # 关联
-    assignments = relationship("TopicAssignment", back_populates="topic")
+    assignments: Mapped[List["TopicAssignment"]] = relationship(
+        "TopicAssignment", back_populates="topic"
+    )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Topic(id={self.topic_id}, name={self.name})>"
 
 
@@ -203,16 +271,24 @@ class TopicAssignment(Base):
 
     __tablename__ = "topic_assignments"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    article_id = Column(Integer, ForeignKey("news_articles.id"), nullable=False)
-    topic_id = Column(Integer, ForeignKey("topics.topic_id"), nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    article_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("news_articles.id"), nullable=False
+    )
+    topic_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("topics.topic_id"), nullable=False
+    )
 
     # 主题分布概率
-    probability = Column(Float, comment="属于该主题的概率")
+    probability: Mapped[Optional[float]] = mapped_column(
+        Float, comment="属于该主题的概率"
+    )
 
     # 关联
-    article = relationship("NewsArticle", back_populates="topics")
-    topic = relationship("Topic", back_populates="assignments")
+    article: Mapped["NewsArticle"] = relationship(
+        "NewsArticle", back_populates="topics"
+    )
+    topic: Mapped["Topic"] = relationship("Topic", back_populates="assignments")
 
     # 唯一约束
     __table_args__ = (
@@ -225,27 +301,29 @@ class CrawlLog(Base):
 
     __tablename__ = "crawl_logs"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
-    source = Column(String(50), nullable=False, comment="新闻源")
-    start_time = Column(DateTime, default=datetime.now, comment="开始时间")
-    end_time = Column(DateTime, comment="结束时间")
+    source: Mapped[str] = mapped_column(String(50), nullable=False, comment="新闻源")
+    start_time: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, comment="开始时间"
+    )
+    end_time: Mapped[Optional[datetime]] = mapped_column(DateTime, comment="结束时间")
 
     # 统计
-    total_count = Column(Integer, default=0, comment="总数")
-    new_count = Column(Integer, default=0, comment="新增数")
-    error_count = Column(Integer, default=0, comment="错误数")
+    total_count: Mapped[int] = mapped_column(Integer, default=0, comment="总数")
+    new_count: Mapped[int] = mapped_column(Integer, default=0, comment="新增数")
+    error_count: Mapped[int] = mapped_column(Integer, default=0, comment="错误数")
 
     # 状态
-    status = Column(
+    status: Mapped[str] = mapped_column(
         String(20), default="running", comment="状态: running/success/failed"
     )
-    message = Column(Text, comment="日志信息")
+    message: Mapped[Optional[str]] = mapped_column(Text, comment="日志信息")
 
     # 索引
     __table_args__ = (Index("idx_source_time", "source", "start_time"),)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<CrawlLog(source={self.source}, status={self.status})>"
 
 
@@ -254,33 +332,49 @@ class DailyStats(Base):
 
     __tablename__ = "daily_stats"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    date = Column(String(10), unique=True, nullable=False, comment="日期 YYYY-MM-DD")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    date: Mapped[str] = mapped_column(
+        String(10), unique=True, nullable=False, comment="日期 YYYY-MM-DD"
+    )
 
     # 基础统计
-    total_articles = Column(Integer, default=0, comment="文章总数")
+    total_articles: Mapped[int] = mapped_column(Integer, default=0, comment="文章总数")
 
     # 情感统计
-    positive_count = Column(Integer, default=0, comment="正向文章数")
-    negative_count = Column(Integer, default=0, comment="负向文章数")
-    neutral_count = Column(Integer, default=0, comment="中性文章数")
-    avg_sentiment = Column(Float, comment="平均情感得分")
+    positive_count: Mapped[int] = mapped_column(
+        Integer, default=0, comment="正向文章数"
+    )
+    negative_count: Mapped[int] = mapped_column(
+        Integer, default=0, comment="负向文章数"
+    )
+    neutral_count: Mapped[int] = mapped_column(Integer, default=0, comment="中性文章数")
+    avg_sentiment: Mapped[Optional[float]] = mapped_column(
+        Float, comment="平均情感得分"
+    )
 
     # 主题分布（JSON格式）
-    topic_distribution = Column(JSON, comment="主题分布")
+    topic_distribution: Mapped[Optional[dict]] = mapped_column(JSON, comment="主题分布")
 
     # 热门关键词（JSON格式）
-    top_keywords = Column(JSON, comment="热门关键词")
+    top_keywords: Mapped[Optional[dict]] = mapped_column(JSON, comment="热门关键词")
 
     # 舆情指数
-    anxiety_index = Column(Float, comment="焦虑指数 0-100")
-    optimism_index = Column(Float, comment="乐观指数 0-100")
-    attention_index = Column(Float, comment="关注指数 0-100")
+    anxiety_index: Mapped[Optional[float]] = mapped_column(
+        Float, comment="焦虑指数 0-100"
+    )
+    optimism_index: Mapped[Optional[float]] = mapped_column(
+        Float, comment="乐观指数 0-100"
+    )
+    attention_index: Mapped[Optional[float]] = mapped_column(
+        Float, comment="关注指数 0-100"
+    )
 
     # 更新时间
-    updated_time = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+    updated_time: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, onupdate=datetime.now
+    )
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<DailyStats(date={self.date}, articles={self.total_articles})>"
 
 
@@ -292,16 +386,16 @@ class DailyStats(Base):
 class DatabaseManager:
     """数据库管理器"""
 
-    _instance = None
-    _engine = None
-    _session_factory = None
+    _instance: Optional["DatabaseManager"] = None
+    _engine: Optional[object] = None
+    _session_factory: Optional[sessionmaker] = None
 
-    def __new__(cls):
+    def __new__(cls) -> "DatabaseManager":
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
 
-    def init_db(self):
+    def init_db(self) -> "DatabaseManager":
         """初始化数据库"""
         if self._engine is None:
             self._engine = create_engine(
@@ -312,7 +406,8 @@ class DatabaseManager:
             self._session_factory = sessionmaker(bind=self._engine)
 
         # 创建所有表
-        Base.metadata.create_all(self._engine)
+        if self._engine is not None:
+            Base.metadata.create_all(self._engine)
         return self
 
     def get_session(self) -> Session:
@@ -322,7 +417,7 @@ class DatabaseManager:
         return self._session_factory()
 
     @property
-    def engine(self):
+    def engine(self) -> Optional[Engine]:
         """获取数据库引擎"""
         if self._engine is None:
             self.init_db()
@@ -334,7 +429,7 @@ db_manager = DatabaseManager()
 
 
 # 便捷函数
-def init_database():
+def init_database() -> None:
     """初始化数据库（创建表）"""
     db_manager.init_db()
     print(f"[OK] Database initialized: {Config.DATABASE.get_database_url()}")

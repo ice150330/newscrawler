@@ -60,20 +60,20 @@ async def get_articles(
     items = []
     for article in articles:
         item = Article(
-            id=int(article.id) if article.id else 0,
-            title=str(article.title) if article.title else "",
-            url=str(article.url) if article.url else "",
-            source=str(article.source) if article.source else "",
-            source_name=str(article.source_name) if article.source_name else "",
-            author=str(article.author) if article.author else None,
+            id=article.id,
+            title=article.title,
+            url=article.url,
+            source=article.source,
+            source_name=article.source_name,
+            author=article.author,
             publish_time=article.publish_time,
-            crawl_time=article.crawl_time if article.crawl_time else datetime.now(),
-            category=str(article.category) if article.category else None,
-            tags=str(article.tags) if article.tags else None,
-            sentiment_label=str(article.sentiment.overall_sentiment_label)
+            crawl_time=article.crawl_time,
+            category=article.category,
+            tags=article.tags,
+            sentiment_label=article.sentiment.overall_sentiment_label
             if article.sentiment
             else None,
-            sentiment_score=float(article.sentiment.overall_sentiment_score)
+            sentiment_score=article.sentiment.overall_sentiment_score
             if article.sentiment
             else None,
         )
@@ -113,18 +113,18 @@ async def get_article(article_id: int, db: Session = Depends(get_db_session)):
     ]
 
     data = ArticleDetail(
-        id=int(article.id) if article.id else 0,
-        title=str(article.title) if article.title else "",
-        content=str(article.content) if article.content else "",
-        url=str(article.url) if article.url else "",
-        source=str(article.source) if article.source else "",
-        source_name=str(article.source_name) if article.source_name else "",
-        author=str(article.author) if article.author else None,
+        id=article.id,
+        title=article.title,
+        content=article.content,
+        url=article.url,
+        source=article.source,
+        source_name=article.source_name,
+        author=article.author,
         publish_time=article.publish_time,
-        crawl_time=article.crawl_time if article.crawl_time else datetime.now(),
-        category=str(article.category) if article.category else None,
-        tags=str(article.tags) if article.tags else None,
-        summary=str(article.summary) if article.summary else None,
+        crawl_time=article.crawl_time,
+        category=article.category,
+        tags=article.tags,
+        summary=article.summary,
         sentiment=sentiment,
         keywords=keywords,
     )
