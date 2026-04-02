@@ -3,10 +3,9 @@
 """
 
 from fastapi import APIRouter
-from typing import List
-import asyncio
+from typing import List, Any, Dict
 from concurrent.futures import ThreadPoolExecutor
-import threading
+import uuid
 
 from api.schemas import (
     ResponseModel,
@@ -22,10 +21,10 @@ router = APIRouter()
 _executor = ThreadPoolExecutor(max_workers=4)
 
 # 存储正在运行的任务状态
-_running_tasks = {}
+_running_tasks: Dict[str, Dict[str, Any]] = {}
 
 
-def _run_spider_sync(spider_name: str, task_id: str):
+def _run_spider_sync(spider_name: str, task_id: str) -> None:
     """在线程中同步执行爬虫"""
     try:
         _running_tasks[task_id] = {
@@ -36,12 +35,12 @@ def _run_spider_sync(spider_name: str, task_id: str):
 
         from scrapy.crawler import CrawlerProcess
         from scrapy.utils.project import get_project_settings
-        from spiders import get_spider
+        from spiders import get_spider  # type: ignore
 
         settings = get_project_settings()
         process = CrawlerProcess(settings)
 
-        spider_class = get_spider(spider_name)
+        spider_class = get_spider(spider_name)  # type: ignore
         if spider_class:
             _running_tasks[task_id]["progress"] = 10
             _running_tasks[task_id]["message"] = "正在采集数据..."
@@ -64,16 +63,16 @@ def _run_spider_sync(spider_name: str, task_id: str):
 
 
 # 尝试导入 Celery 相关模块
-_try_celery = True
+_try_celery: bool = True
 try:
-    from celery.result import AsyncResult
-    from celery_app import celery_app
-    from tasks import run_spider_task, revoke_spider_task
+    from celery.result import AsyncResult  # type: ignore
+    from celery_app import celery_app  # type: ignore
+    from tasks import run_spider_task, revoke_spider_task  # type: ignore
 except Exception:
     _try_celery = False
-    celery_app = None
-    run_spider_task = None
-    revoke_spider_task = None
+    celery_app = None  # type: ignore
+    run_spider_task = None  # type: ignore
+    revoke_spider_task = None  # type: ignore
 
 
 @router.get("/spiders", response_model=ResponseModel[List[Spider]])
@@ -106,9 +105,9 @@ async def run_spider(request: SpiderRunRequest):
     if not request.spider:
         return ResponseModel(success=False, message="未指定爬虫名称")
 
-    if _try_celery and run_spider_task:
+    if _try_celery and run_spider_task is not None:
         # 使用 Celery 异步执行
-        task = run_spider_task.delay(request.spider)
+        task = run_spider_task.delay(request.spider)  # type: ignore
         return ResponseModel(
             data=SpiderRunResponse(
                 task_id=task.id, message=f"爬虫 {request.spider} 已启动"
@@ -117,7 +116,7 @@ async def run_spider(request: SpiderRunRequest):
     else:
         # 使用线程池同步执行
         task_id = str(uuid.uuid4())
-        future = _executor.submit(_run_spider_sync, request.spider, task_id)
+        _executor.submit(_run_spider_sync, request.spider, task_id)
 
         return ResponseModel(
             data=SpiderRunResponse(
@@ -129,9 +128,9 @@ async def run_spider(request: SpiderRunRequest):
 @router.get("/spiders/tasks/{task_id}")
 async def get_task_status(task_id: str):
     """获取爬虫任务状态"""
-    if _try_celery and celery_app:
+    if _try_celery and celery_app is not None:
         # 从 Celery 获取状态
-        result = AsyncResult(task_id, app=celery_app)
+        result = AsyncResult(task_id, app=celery_app)  # type: ignore
 
         if result.state == "PENDING":
             status = "pending"
@@ -140,22 +139,22 @@ async def get_task_status(task_id: str):
             meta = {}
         elif result.state == "PROGRESS":
             status = "running"
-            meta = result.info if result.info else {}
+            meta = result.info if result.info else {}  # type: ignore
             progress = meta.get("progress", 0)
             message = meta.get("message", "正在执行...")
         elif result.state == "SUCCESS":
-            task_result = result.result if result.result else {}
+            task_result = result.result if result.result else {}  # type: ignore
             status = "completed"
             progress = 100
-            message = task_result.get("message", "任务完成")
-            meta = task_result
+            message = task_result.get("message", "任务完成")  # type: ignore
+            meta = task_result  # type: ignore
         elif result.state == "FAILURE":
             status = "failed"
             progress = 0
-            meta = {"error": str(result.result)} if result.result else {}
+            meta = {"error": str(result.result)} if result.result else {}  # type: ignore
             message = meta.get("error", "任务执行失败")
         else:
-            status = result.state.lower()
+            status = result.state.lower()  # type: ignore
             progress = 0
             message = f"任务状态: {result.state}"
             meta = {}
@@ -183,10 +182,8 @@ async def get_task_status(task_id: str):
 @router.post("/spiders/{task_id}/stop", response_model=ResponseModel)
 async def stop_spider(task_id: str):
     """停止爬虫任务"""
-    if _try_celery and celery_app:
-        from celery.result import AsyncResult
-
-        result = AsyncResult(task_id, app=celery_app)
+    if _try_celery and celery_app is not None:
+        result = AsyncResult(task_id, app=celery_app)  # type: ignore
 
         if result.state in ["SUCCESS", "FAILURE", "REVOKED"]:
             return ResponseModel(
@@ -194,8 +191,8 @@ async def stop_spider(task_id: str):
             )
 
         # 发送取消任务信号
-        if revoke_spider_task:
-            revoke_result = revoke_spider_task.delay(task_id)
+        if revoke_spider_task is not None:
+            revoke_spider_task.delay(task_id)  # type: ignore
 
         return ResponseModel(message=f"任务 {task_id} 正在取消中")
     else:
