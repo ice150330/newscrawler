@@ -30,14 +30,21 @@ def _run_spider_process(spider_name: str, task_id: str) -> dict:
     print(f"[爬虫任务] Task ID: {task_id}")
     print(f"{'=' * 50}\n")
 
-    # 获取 backend 目录路径
-    backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # 获取 backend 目录路径（api/routes 的上级目录的上级目录）
+    backend_dir = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+
+    # 确保 logs 目录存在
+    logs_dir = os.path.join(backend_dir, "logs")
+    os.makedirs(logs_dir, exist_ok=True)
 
     # 使用子进程运行爬虫
     cmd = [sys.executable, "-m", "scrapy", "crawl", spider_name]
 
     print(f"[爬虫任务] 命令: {' '.join(cmd)}")
-    print(f"[爬虫任务] 目录: {backend_dir}\n")
+    print(f"[爬虫任务] 目录: {backend_dir}")
+    print(f"[爬虫任务] 日志: {logs_dir}\n")
 
     try:
         # 运行子进程
