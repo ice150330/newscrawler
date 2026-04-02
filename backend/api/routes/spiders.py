@@ -25,76 +25,81 @@ _running_tasks: Dict[str, Dict[str, Any]] = {}
 
 
 def _run_spider_sync(spider_name: str, task_id: str) -> None:
-    """在线程中同步执行爬虫"""
+    """在线程中同步执行爬虫（使用子进程）"""
     import sys
-    import logging
-    
+    import subprocess
+    import os
+
     # 强制刷新输出
     def log(msg: str):
         print(msg)
         sys.stdout.flush()
-    
-    log(f"\n{'='*50}")
+
+    log(f"\n{'=' * 50}")
     log(f"[爬虫任务] 开始执行: {spider_name} (task_id: {task_id[:8]}...)")
-    log(f"{'='*50}")
-    
+    log(f"{'=' * 50}")
+
     try:
         _running_tasks[task_id] = {
             "status": "running",
             "progress": 5,
-            "message": "正在初始化爬虫...",
+            "message": "正在启动爬虫进程...",
         }
-        log(f"[爬虫任务] 状态: running, 初始化中...")
+        log(f"[爬虫任务] 状态: running, 启动子进程...")
 
-        from scrapy.crawler import CrawlerProcess
-        from scrapy.utils.project import get_project_settings
-        from spiders import get_spider  # type: ignore
+        # 获取 backend 目录路径
+        backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-        log(f"[爬虫任务] 获取爬虫类: {spider_name}")
-        spider_class = get_spider(spider_name)  # type: ignore
-        
-        if spider_class is None:
+        # 使用子进程运行爬虫
+        cmd = [sys.executable, "-m", "scrapy", "crawl", spider_name]
+
+        log(f"[爬虫任务] 执行命令: {' '.join(cmd)}")
+        log(f"[爬虫任务] 工作目录: {backend_dir}")
+
+        _running_tasks[task_id]["progress"] = 20
+        _running_tasks[task_id]["message"] = "正在采集数据..."
+
+        # 运行子进程
+        process = subprocess.Popen(
+            cmd,
+            cwd=backend_dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+
+        # 实时输出日志
+        log("[爬虫任务] 开始采集数据...")
+        for line in process.stdout:
+            log(f"[Scrapy] {line.rstrip()}")
+            _running_tasks[task_id]["message"] = "正在采集数据..."
+
+        # 等待完成
+        process.wait()
+
+        if process.returncode == 0:
+            _running_tasks[task_id] = {
+                "status": "completed",
+                "progress": 100,
+                "message": f"爬虫 {spider_name} 执行完成",
+            }
+            log(f"\n[爬虫任务] 执行完成: {spider_name}")
+        else:
             _running_tasks[task_id] = {
                 "status": "failed",
                 "progress": 0,
-                "message": f"爬虫 {spider_name} 不存在",
+                "message": f"爬虫返回错误码: {process.returncode}",
             }
-            log(f"[爬虫任务] 错误: 爬虫 {spider_name} 不存在")
-            return
-            
-        log(f"[爬虫任务] 爬虫类: {spider_class.__name__}")
-        log(f"[爬虫任务] 初始化 Scrapy 设置...")
-        
-        settings = get_project_settings()
-        # 配置日志
-        settings.set('LOG_ENABLED', True)
-        settings.set('LOG_LEVEL', 'INFO')
-        
-        _running_tasks[task_id]["progress"] = 10
-        _running_tasks[task_id]["message"] = "正在采集数据..."
-        log(f"[爬虫任务] 开始爬取数据...")
-        
-        process = CrawlerProcess(settings)
-        process.crawl(spider_class)
-        process.start()
-        
-        _running_tasks[task_id] = {
-            "status": "completed",
-            "progress": 100,
-            "message": f"爬虫 {spider_name} 执行完成",
-        }
-        log(f"\n[爬虫任务] 执行完成: {spider_name}")
-            
+            log(f"\n[爬虫任务] 执行失败，错误码: {process.returncode}")
+
     except Exception as e:
         import traceback
+
         log(f"\n[爬虫任务] 执行失败: {e}")
         traceback.print_exc()
         sys.stdout.flush()
-        _running_tasks[task_id] = {
-            "status": "failed",
-            "progress": 0,
-            "message": str(e)
-        }
+        _running_tasks[task_id] = {"status": "failed", "progress": 0, "message": str(e)}
 
 
 # 尝试导入 Celery 相关模块
@@ -174,14 +179,14 @@ async def run_spider(request: SpiderRunRequest):
 
     # 使用线程池同步执行
     task_id = str(uuid.uuid4())
-    
+
     # 先设置初始状态，确保前端能立即看到运行状态
     _running_tasks[task_id] = {
         "status": "running",
         "progress": 0,
         "message": "正在启动爬虫...",
     }
-    
+
     # 提交到线程池
     _executor.submit(_run_spider_sync, request.spider, task_id)
 
