@@ -25,34 +25,24 @@ fi
 
 echo ""
 echo "选择启动模式:"
-echo "  1. 启动后端 Web 服务"
-echo "  2. 启动后端 Celery Worker"  
-echo "  3. 启动完整后端 (Web + Worker)"
-echo "  4. 启动爬虫 (命令行)"
-echo "  5. 运行分析 (命令行)"
+echo "  1. 快速启动（推荐，无需 Redis）"
+echo "  2. 启动后端 Web 服务"
+echo "  3. 启动爬虫 (命令行)"
+echo "  4. 运行分析 (命令行)"
 echo ""
 
-read -p "请输入选项 (1-5): " choice
+read -p "请输入选项 (1-4): " choice
 
 case $choice in
     1)
-        echo "[INFO] 启动后端 Web 服务..."
-        venv/bin/python run.py web --reload
+        echo "[INFO] 快速启动后端服务..."
+        venv/bin/python run.py start
         ;;
     2)
-        echo "[INFO] 启动 Celery Worker..."
-        venv/bin/python run.py worker
+        echo "[INFO] 启动 Web 服务（支持热重载）..."
+        venv/bin/python run.py web --reload
         ;;
     3)
-        echo "[INFO] 启动完整后端服务..."
-        echo "[INFO] 启动 Web 服务..."
-        venv/bin/python run.py web --reload &
-        WEB_PID=$!
-        sleep 2
-        echo "[INFO] 启动 Celery Worker..."
-        venv/bin/python run.py worker
-        ;;
-    4)
         echo "[INFO] 列出可用爬虫:"
         venv/bin/python run.py list
         read -p "请输入爬虫名称 (留空启动全部): " spider_name
@@ -62,7 +52,7 @@ case $choice in
             venv/bin/python run.py spider $spider_name
         fi
         ;;
-    5)
+    4)
         echo "[INFO] 运行分析任务..."
         venv/bin/python run.py analysis
         ;;

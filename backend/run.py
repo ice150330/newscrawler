@@ -6,9 +6,6 @@
 import argparse
 import sys
 import os
-import subprocess
-import threading
-import time
 
 # 添加项目路径
 project_root = os.path.dirname(os.path.abspath(__file__))
@@ -130,22 +127,47 @@ def run_analysis():
 def run_web(host: str = "0.0.0.0", port: int = 8000, reload: bool = False):
     """启动 FastAPI Web 服务"""
     print(f"正在启动 Web 服务...")
-    print(f"[OK] 服务地址: http://{host}:{port}")
-    print(f"[OK] API 文档: http://{host}:{port}/docs")
 
     import uvicorn
-    from api import create_app
 
-    app = create_app()
-    uvicorn.run(app, host=host, port=port, reload=reload)
+    if reload:
+        # 开发模式：使用 import string 以支持热重载
+        print(f"[OK] 服务地址: http://{host}:{port}")
+        print(f"[OK] API 文档: http://{host}:{port}/docs")
+        print(f"[OK] 热重载已启用")
+        uvicorn.run("api:app", host=host, port=port, reload=True)
+    else:
+        # 生产模式：直接使用 app 对象
+        from api import create_app
+
+        print(f"[OK] 服务地址: http://{host}:{port}")
+        print(f"[OK] API 文档: http://{host}:{port}/docs")
+        app = create_app()
+        uvicorn.run(app, host=host, port=port)
 
 
 def run_worker(log_level: str = "info"):
-    """启动 Celery Worker"""
+    """启动 Celery Worker（需要 Redis 服务）"""
     print("正在启动 Celery Worker...")
-    from celery_app import celery_app
 
-    celery_app.worker_main(["worker", f"--loglevel={log_level}"])
+    # 检查 Redis 是否可用
+    try:
+        from celery_app import celery_app
+
+        with celery_app.connection_or_acquire() as conn:
+            conn.connect()
+        print("[OK] Redis 连接成功")
+        celery_app.worker_main(["worker", f"--loglevel={log_level}"])
+    except Exception as e:
+        print(f"[ERROR] Celery Worker 启动失败: {e}")
+        print("\n请确保 Redis 服务已启动，或使用以下方式之一：")
+        print("  1. 安装并启动 Redis 服务")
+        print("  2. 使用 'python run.py web' 启动 Web 服务（不依赖 Celery）")
+        print("\nRedis 安装说明：")
+        print("  Windows: https://github.com/microsoftarchive/redis/releases")
+        print("  Linux: sudo apt install redis-server")
+        print("  Mac: brew install redis")
+        raise SystemExit(1)
 
 
 def run_beat():
@@ -156,26 +178,14 @@ def run_beat():
     celery_app.start(["-A", "celery_app", "beat", "--loglevel=info"])
 
 
-def run_dev(host: str = "0.0.0.0", port: int = 8000):
-    """开发模式启动（同时启动 Web 和 Worker）"""
+def run_start(host: str = "0.0.0.0", port: int = 8000):
+    """快速启动（仅 Web 服务，不需要 Redis/Celery）"""
     print("=" * 50)
-    print("开发模式启动")
+    print("快速启动模式（仅 Web 服务）")
     print("=" * 50)
-
-    def start_web():
-        run_web(host=host, port=port, reload=True)
-
-    def start_worker():
-        print("\n[Worker] 等待 Web 服务启动...")
-        time.sleep(2)
-        run_worker(log_level="info")
-
-    # 启动 Web 服务线程
-    web_thread = threading.Thread(target=start_web, daemon=True)
-    web_thread.start()
-
-    # 启动 Worker
-    start_worker()
+    print("提示: 爬虫和分析任务将通过 API 同步执行")
+    print("-" * 50)
+    run_web(host=host, port=port, reload=True)
 
 
 def main():
@@ -185,14 +195,18 @@ def main():
         epilog="""
 示例:
   python run.py init               # 初始化数据库
+  python run.py start              # 快速启动（推荐）
   python run.py web                # 启动 Web 服务
-  python run.py web --port 3000   # 指定端口启动
-  python run.py dev                # 开发模式（Web + Worker）
-  python run.py worker             # 启动 Celery Worker
-  python run.py spider sina       # 启动新浪爬虫
+  python run.py web --port 3000    # 指定端口启动
+  python run.py worker             # 启动 Celery Worker（需要 Redis）
+  python run.py spider sina        # 启动新浪爬虫
   python run.py spider             # 启动所有爬虫
   python run.py analysis           # 运行分析任务
   python run.py list               # 列出所有爬虫
+
+提示:
+  - 开发环境推荐使用 'start' 命令，无需 Redis
+  - 生产环境使用 'web' + 'worker' 组合（需要 Redis）
         """,
     )
 
@@ -201,19 +215,23 @@ def main():
     # init 命令
     subparsers.add_parser("init", help="初始化数据库")
 
+    # start 命令（推荐使用）
+    start_parser = subparsers.add_parser(
+        "start", help="快速启动（仅 Web 服务，不需要 Redis）"
+    )
+    start_parser.add_argument("--host", default="0.0.0.0", help="绑定主机地址")
+    start_parser.add_argument("--port", type=int, default=8000, help="端口号")
+
     # web 命令
     web_parser = subparsers.add_parser("web", help="启动 FastAPI Web 服务")
     web_parser.add_argument("--host", default="0.0.0.0", help="绑定主机地址")
     web_parser.add_argument("--port", type=int, default=8000, help="端口号")
     web_parser.add_argument("--reload", action="store_true", help="启用热重载")
 
-    # dev 命令
-    dev_parser = subparsers.add_parser("dev", help="开发模式启动（Web + Worker）")
-    dev_parser.add_argument("--host", default="0.0.0.0", help="绑定主机地址")
-    dev_parser.add_argument("--port", type=int, default=8000, help="端口号")
-
-    # worker 命令
-    worker_parser = subparsers.add_parser("worker", help="启动 Celery Worker")
+    # worker 命令（需要 Redis）
+    worker_parser = subparsers.add_parser(
+        "worker", help="启动 Celery Worker（需要 Redis）"
+    )
     worker_parser.add_argument("--loglevel", default="info", help="日志级别")
 
     # beat 命令
@@ -238,10 +256,10 @@ def main():
     # 执行命令
     if args.command == "init":
         init_db()
+    elif args.command == "start":
+        run_start(host=args.host, port=args.port)
     elif args.command == "web":
         run_web(host=args.host, port=args.port, reload=args.reload)
-    elif args.command == "dev":
-        run_dev(host=args.host, port=args.port)
     elif args.command == "worker":
         run_worker(log_level=args.loglevel)
     elif args.command == "beat":

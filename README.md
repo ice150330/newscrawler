@@ -82,22 +82,31 @@ start.bat
 chmod +x start.sh
 ./start.sh
 
-# 方式二：手动启动
+# 方式二：命令行启动
 
-# 1. 启动后端 Web 服务（在 backend 目录）
-python run.py web              # 默认 http://localhost:8000
-python run.py web --port 3000  # 指定端口
-python run.py web --reload     # 开发模式（热重载）
+# 快速启动（推荐，无需 Redis）
+cd backend
+python run.py init     # 首次运行初始化数据库
+python run.py start    # 快速启动 Web 服务
 
-# 2. 启动 Celery Worker（需要先启动 Redis）
-python run.py worker
+# 完整启动（需要 Redis）
+python run.py web      # 启动 Web 服务
+python run.py worker   # 启动 Celery Worker（需要 Redis）
 
-# 3. 开发模式启动（Web + Worker，仅用于开发）
-python run.py dev
+# 开发模式（热重载）
+python run.py web --reload
 
-# 4. 启动前端开发服务器（在 frontend 目录）
+# 启动前端开发服务器（在 frontend 目录）
 npm run dev
 ```
+
+**启动模式说明：**
+
+| 模式 | 命令 | 说明 | 依赖 |
+|------|------|------|------|
+| 快速启动 | `python run.py start` | 仅启动 Web 服务，爬虫/分析在线程中同步执行 | 无 |
+| 标准 Web | `python run.py web` | 启动 Web 服务 | 无 |
+| Celery Worker | `python run.py worker` | 异步任务处理服务 | Redis |
 
 后端运行在 http://localhost:8000  
 前端运行在 http://localhost:5173  

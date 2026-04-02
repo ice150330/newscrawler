@@ -4,12 +4,10 @@
 
 from fastapi import APIRouter
 from typing import List
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import threading
 
-from celery.result import AsyncResult
-from celery_app import celery_app
-from tasks import run_spider_task, revoke_spider_task
-from spiders import get_all_spiders  # type: ignore
-from config.settings import Config
 from api.schemas import (
     ResponseModel,
     Spider,
@@ -20,10 +18,70 @@ from api.schemas import (
 
 router = APIRouter()
 
+# 线程池用于同步执行爬虫
+_executor = ThreadPoolExecutor(max_workers=4)
+
+# 存储正在运行的任务状态
+_running_tasks = {}
+
+
+def _run_spider_sync(spider_name: str, task_id: str):
+    """在线程中同步执行爬虫"""
+    try:
+        _running_tasks[task_id] = {
+            "status": "running",
+            "progress": 0,
+            "message": "启动爬虫...",
+        }
+
+        from scrapy.crawler import CrawlerProcess
+        from scrapy.utils.project import get_project_settings
+        from spiders import get_spider
+
+        settings = get_project_settings()
+        process = CrawlerProcess(settings)
+
+        spider_class = get_spider(spider_name)
+        if spider_class:
+            _running_tasks[task_id]["progress"] = 10
+            _running_tasks[task_id]["message"] = "正在采集数据..."
+            process.crawl(spider_class)
+            process.start()
+
+            _running_tasks[task_id] = {
+                "status": "completed",
+                "progress": 100,
+                "message": f"爬虫 {spider_name} 执行完成",
+            }
+        else:
+            _running_tasks[task_id] = {
+                "status": "failed",
+                "progress": 0,
+                "message": f"爬虫 {spider_name} 不存在",
+            }
+    except Exception as e:
+        _running_tasks[task_id] = {"status": "failed", "progress": 0, "message": str(e)}
+
+
+# 尝试导入 Celery 相关模块
+_try_celery = True
+try:
+    from celery.result import AsyncResult
+    from celery_app import celery_app
+    from tasks import run_spider_task, revoke_spider_task
+except Exception:
+    _try_celery = False
+    celery_app = None
+    run_spider_task = None
+    revoke_spider_task = None
+
 
 @router.get("/spiders", response_model=ResponseModel[List[Spider]])
 async def get_spiders():
     """获取爬虫列表"""
+    from spiders import get_all_spiders  # type: ignore
+    from config.settings import Config
+
     spiders = get_all_spiders()  # type: ignore
 
     spider_list = []
@@ -43,50 +101,73 @@ async def get_spiders():
 @router.post("/spiders/run", response_model=ResponseModel[SpiderRunResponse])
 async def run_spider(request: SpiderRunRequest):
     """启动爬虫（异步）"""
+    import uuid
+
     if not request.spider:
         return ResponseModel(success=False, message="未指定爬虫名称")
 
-    # 异步启动爬虫任务
-    task = run_spider_task.delay(request.spider)  # type: ignore
+    if _try_celery and run_spider_task:
+        # 使用 Celery 异步执行
+        task = run_spider_task.delay(request.spider)
+        return ResponseModel(
+            data=SpiderRunResponse(
+                task_id=task.id, message=f"爬虫 {request.spider} 已启动"
+            )
+        )
+    else:
+        # 使用线程池同步执行
+        task_id = str(uuid.uuid4())
+        future = _executor.submit(_run_spider_sync, request.spider, task_id)
 
-    return ResponseModel(
-        data=SpiderRunResponse(task_id=task.id, message=f"爬虫 {request.spider} 已启动")
-    )
+        return ResponseModel(
+            data=SpiderRunResponse(
+                task_id=task_id, message=f"爬虫 {request.spider} 已启动（同步模式）"
+            )
+        )
 
 
 @router.get("/spiders/tasks/{task_id}")
 async def get_task_status(task_id: str):
-    """获取爬虫任务状态（从 Celery 结果后端）"""
-    result = AsyncResult(task_id, app=celery_app)
+    """获取爬虫任务状态"""
+    if _try_celery and celery_app:
+        # 从 Celery 获取状态
+        result = AsyncResult(task_id, app=celery_app)
 
-    if result.state == "PENDING":
-        status = "pending"
-        progress = 0
-        message = "任务等待中..."
-        meta = {}
-    elif result.state == "PROGRESS":
-        status = "running"
-        progress = result.info.get("progress", 0) if result.info else 0
-        message = (
-            result.info.get("message", "正在执行...") if result.info else "正在执行..."
-        )
-        meta = result.info if result.info else {}
-    elif result.state == "SUCCESS":
-        task_result = result.result if result.result else {}
-        status = task_result.get("status", "completed")
-        progress = 100
-        message = task_result.get("message", "任务完成")
-        meta = task_result
-    elif result.state == "FAILURE":
-        status = "failed"
-        progress = 0
-        message = str(result.result) if result.result else "任务执行失败"
-        meta = {"error": str(result.result)} if result.result else {}
+        if result.state == "PENDING":
+            status = "pending"
+            progress = 0
+            message = "任务等待中..."
+            meta = {}
+        elif result.state == "PROGRESS":
+            status = "running"
+            meta = result.info if result.info else {}
+            progress = meta.get("progress", 0)
+            message = meta.get("message", "正在执行...")
+        elif result.state == "SUCCESS":
+            task_result = result.result if result.result else {}
+            status = "completed"
+            progress = 100
+            message = task_result.get("message", "任务完成")
+            meta = task_result
+        elif result.state == "FAILURE":
+            status = "failed"
+            progress = 0
+            meta = {"error": str(result.result)} if result.result else {}
+            message = meta.get("error", "任务执行失败")
+        else:
+            status = result.state.lower()
+            progress = 0
+            message = f"任务状态: {result.state}"
+            meta = {}
     else:
-        status = result.state.lower()
-        progress = 0
-        message = f"任务状态: {result.state}"
-        meta = {}
+        # 从本地存储获取状态
+        task_info = _running_tasks.get(
+            task_id, {"status": "pending", "progress": 0, "message": "任务不存在"}
+        )
+        status = task_info.get("status", "unknown")
+        progress = task_info.get("progress", 0)
+        message = task_info.get("message", "")
+        meta = task_info
 
     return ResponseModel(
         data={
@@ -102,20 +183,34 @@ async def get_task_status(task_id: str):
 @router.post("/spiders/{task_id}/stop", response_model=ResponseModel)
 async def stop_spider(task_id: str):
     """停止爬虫任务"""
-    result = AsyncResult(task_id, app=celery_app)
+    if _try_celery and celery_app:
+        from celery.result import AsyncResult
 
-    if result.state in ["SUCCESS", "FAILURE", "REVOKED"]:
-        return ResponseModel(success=False, message=f"任务 {task_id} 已完成或已取消")
+        result = AsyncResult(task_id, app=celery_app)
 
-    # 发送取消任务信号
-    revoke_result = revoke_spider_task.delay(task_id)  # type: ignore
+        if result.state in ["SUCCESS", "FAILURE", "REVOKED"]:
+            return ResponseModel(
+                success=False, message=f"任务 {task_id} 已完成或已取消"
+            )
 
-    return ResponseModel(message=f"任务 {task_id} 正在取消中")
+        # 发送取消任务信号
+        if revoke_spider_task:
+            revoke_result = revoke_spider_task.delay(task_id)
+
+        return ResponseModel(message=f"任务 {task_id} 正在取消中")
+    else:
+        # 同步模式下无法取消正在运行的任务
+        if task_id in _running_tasks:
+            _running_tasks[task_id]["status"] = "cancelled"
+            return ResponseModel(message=f"任务 {task_id} 已标记为取消")
+        return ResponseModel(success=False, message=f"任务 {task_id} 不存在")
 
 
 @router.put("/spiders/{name}/config", response_model=ResponseModel)
 async def update_spider_config(name: str, config: SpiderConfigUpdate):
     """更新爬虫配置"""
+    from config.settings import Config
+
     # 检查爬虫是否存在
     if name not in Config.NEWS_SOURCES.SOURCES:
         return ResponseModel(success=False, message=f"爬虫 '{name}' 不存在")

@@ -25,29 +25,21 @@ if not exist "data\news.db" (
 
 echo.
 echo 选择启动模式:
-echo   1. 启动后端 Web 服务
-echo   2. 启动后端 Celery Worker
-echo   3. 启动完整后端 (Web + Worker)
-echo   4. 启动爬虫 (命令行)
-echo   5. 运行分析 (命令行)
+echo   1. 快速启动（推荐，无需 Redis）
+echo   2. 启动后端 Web 服务
+echo   3. 启动爬虫 (命令行)
+echo   4. 运行分析 (命令行)
 echo.
 
-set /p choice="请输入选项 (1-5): "
+set /p choice="请输入选项 (1-4): "
 
 if "%choice%"=="1" (
-    echo [INFO] 启动后端 Web 服务...
-    venv\Scripts\python.exe run.py web --reload
+    echo [INFO] 快速启动后端服务...
+    venv\Scripts\python.exe run.py start
 ) else if "%choice%"=="2" (
-    echo [INFO] 启动 Celery Worker...
-    venv\Scripts\python.exe run.py worker
+    echo [INFO] 启动 Web 服务（支持热重载）...
+    venv\Scripts\python.exe run.py web --reload
 ) else if "%choice%"=="3" (
-    echo [INFO] 启动完整后端服务...
-    echo [INFO] 启动 Web 服务...
-    start "FastAPI" venv\Scripts\python.exe run.py web --reload
-    timeout /t 2 /nobreak > nul
-    echo [INFO] 启动 Celery Worker...
-    venv\Scripts\python.exe run.py worker
-) else if "%choice%"=="4" (
     echo [INFO] 列出可用爬虫:
     venv\Scripts\python.exe run.py list
     set /p spider_name="请输入爬虫名称 (留空启动全部): "
@@ -56,7 +48,7 @@ if "%choice%"=="1" (
     ) else (
         venv\Scripts\python.exe run.py spider %spider_name%
     )
-) else if "%choice%"=="5" (
+) else if "%choice%"=="4" (
     echo [INFO] 运行分析任务...
     venv\Scripts\python.exe run.py analysis
 ) else (
