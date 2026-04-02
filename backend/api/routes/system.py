@@ -4,6 +4,7 @@
 
 from fastapi import APIRouter
 from datetime import datetime
+from sqlalchemy import text
 
 from api.schemas import ResponseModel
 
@@ -24,7 +25,7 @@ async def get_system_status():
         from database.models import get_db_session
 
         session = get_db_session()
-        session.execute("SELECT 1")
+        session.execute(text("SELECT 1"))
         session.close()
         status["services"]["database"] = {
             "status": "healthy",
@@ -83,7 +84,7 @@ async def health_check():
         from database.models import get_db_session
 
         session = get_db_session()
-        session.execute("SELECT 1")
+        session.execute(text("SELECT 1"))
         session.close()
         return {"status": "healthy"}
     except Exception:
