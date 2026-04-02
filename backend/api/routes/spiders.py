@@ -29,67 +29,67 @@ def _run_spider_sync(spider_name: str, task_id: str) -> None:
     import sys
     import logging
     
-    # 配置日志输出到控制台
-    logging.basicConfig(
-        level=logging.INFO,
-        format='[%(asctime)s] [%(levelname)s] %(message)s',
-        stream=sys.stdout
-    )
+    # 强制刷新输出
+    def log(msg: str):
+        print(msg)
+        sys.stdout.flush()
     
-    print(f"\n{'='*50}")
-    print(f"[爬虫任务] 开始执行: {spider_name} (task_id: {task_id})")
-    print(f"{'='*50}\n")
+    log(f"\n{'='*50}")
+    log(f"[爬虫任务] 开始执行: {spider_name} (task_id: {task_id[:8]}...)")
+    log(f"{'='*50}")
     
     try:
         _running_tasks[task_id] = {
             "status": "running",
-            "progress": 0,
-            "message": "启动爬虫...",
+            "progress": 5,
+            "message": "正在初始化爬虫...",
         }
+        log(f"[爬虫任务] 状态: running, 初始化中...")
 
         from scrapy.crawler import CrawlerProcess
         from scrapy.utils.project import get_project_settings
         from spiders import get_spider  # type: ignore
 
-        print(f"[爬虫任务] 获取爬虫类: {spider_name}")
+        log(f"[爬虫任务] 获取爬虫类: {spider_name}")
         spider_class = get_spider(spider_name)  # type: ignore
         
-        if spider_class:
-            print(f"[爬虫任务] 爬虫类: {spider_class.__name__}")
-            print(f"[爬虫任务] 初始化 Scrapy 设置...")
-            
-            settings = get_project_settings()
-            # 强制日志输出到控制台
-            settings.set('LOG_ENABLED', True)
-            settings.set('LOG_STDOUT', True)
-            
-            process = CrawlerProcess(settings)
-            
-            _running_tasks[task_id]["progress"] = 10
-            _running_tasks[task_id]["message"] = "正在采集数据..."
-            
-            print(f"[爬虫任务] 开始爬取数据...")
-            process.crawl(spider_class)
-            process.start()
-            
-            _running_tasks[task_id] = {
-                "status": "completed",
-                "progress": 100,
-                "message": f"爬虫 {spider_name} 执行完成",
-            }
-            print(f"\n[爬虫任务] 执行完成: {spider_name}\n")
-        else:
+        if spider_class is None:
             _running_tasks[task_id] = {
                 "status": "failed",
                 "progress": 0,
                 "message": f"爬虫 {spider_name} 不存在",
             }
-            print(f"[爬虫任务] 错误: 爬虫 {spider_name} 不存在")
+            log(f"[爬虫任务] 错误: 爬虫 {spider_name} 不存在")
+            return
+            
+        log(f"[爬虫任务] 爬虫类: {spider_class.__name__}")
+        log(f"[爬虫任务] 初始化 Scrapy 设置...")
+        
+        settings = get_project_settings()
+        # 配置日志
+        settings.set('LOG_ENABLED', True)
+        settings.set('LOG_LEVEL', 'INFO')
+        
+        _running_tasks[task_id]["progress"] = 10
+        _running_tasks[task_id]["message"] = "正在采集数据..."
+        log(f"[爬虫任务] 开始爬取数据...")
+        
+        process = CrawlerProcess(settings)
+        process.crawl(spider_class)
+        process.start()
+        
+        _running_tasks[task_id] = {
+            "status": "completed",
+            "progress": 100,
+            "message": f"爬虫 {spider_name} 执行完成",
+        }
+        log(f"\n[爬虫任务] 执行完成: {spider_name}")
             
     except Exception as e:
         import traceback
-        print(f"\n[爬虫任务] 执行失败: {e}")
+        log(f"\n[爬虫任务] 执行失败: {e}")
         traceback.print_exc()
+        sys.stdout.flush()
         _running_tasks[task_id] = {
             "status": "failed",
             "progress": 0,
@@ -174,6 +174,15 @@ async def run_spider(request: SpiderRunRequest):
 
     # 使用线程池同步执行
     task_id = str(uuid.uuid4())
+    
+    # 先设置初始状态，确保前端能立即看到运行状态
+    _running_tasks[task_id] = {
+        "status": "running",
+        "progress": 0,
+        "message": "正在启动爬虫...",
+    }
+    
+    # 提交到线程池
     _executor.submit(_run_spider_sync, request.spider, task_id)
 
     return ResponseModel(
