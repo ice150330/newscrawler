@@ -34,37 +34,42 @@ async def get_system_status():
     except Exception as e:
         status["services"]["database"] = {"status": "unhealthy", "message": str(e)}
 
-    # 检查 Redis 和 Celery（可选）
+    # 检查 Celery（可选）
     try:
         from celery_app import celery_app
 
-        with celery_app.connection_or_acquire() as conn:
-            conn.connect()
-        status["services"]["redis"] = {"status": "healthy", "message": "Redis 连接正常"}
-
-        # 检查 Celery Worker
-        inspect = celery_app.control.inspect()
-        workers = inspect.active()
-        if workers:
+        if celery_app is not None:
+            with celery_app.connection_or_acquire() as conn:
+                conn.connect()
             status["services"]["celery"] = {
                 "status": "healthy",
-                "message": f"活跃的 Worker: {list(workers.keys())}",
-                "workers": list(workers.keys()),
+                "message": "Celery 连接正常",
             }
+
+            # 检查 Worker
+            inspect = celery_app.control.inspect()
+            workers = inspect.active()
+            if workers:
+                status["services"]["celery"] = {
+                    "status": "healthy",
+                    "message": f"活跃的 Worker: {list(workers.keys())}",
+                    "workers": list(workers.keys()),
+                }
+            else:
+                status["services"]["celery"] = {
+                    "status": "degraded",
+                    "message": "没有活跃的 Worker（使用同步模式）",
+                }
         else:
             status["services"]["celery"] = {
-                "status": "degraded",
-                "message": "没有活跃的 Worker（使用同步模式）",
+                "status": "unavailable",
+                "message": "Celery 未配置（使用线程池模式）",
             }
     except Exception:
-        # Celery/Redis 不可用，使用同步模式
-        status["services"]["redis"] = {
-            "status": "unavailable",
-            "message": "Redis 未配置（使用同步模式）",
-        }
+        # Celery 不可用，使用线程池模式
         status["services"]["celery"] = {
             "status": "unavailable",
-            "message": "Celery 未配置（使用同步模式）",
+            "message": "Celery 未配置（使用线程池模式）",
         }
 
     # 计算整体状态
