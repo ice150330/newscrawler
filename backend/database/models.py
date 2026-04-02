@@ -342,7 +342,10 @@ def init_database():
 
 def get_db_session() -> Session:
     """获取数据库会话"""
-    return db_manager.get_session()
+    session = db_manager.get_session()
+    if session is None:
+        raise RuntimeError("Failed to create database session")
+    return session
 
 
 # 模型导出

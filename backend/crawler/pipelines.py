@@ -98,6 +98,10 @@ class DatabasePipeline:
 
     def process_item(self, item: Dict[str, Any], spider) -> Dict[str, Any]:
         """存储Item到数据库"""
+        if not self.session:
+            logger.error("数据库会话未初始化")
+            return item
+
         self.stats["total"] += 1
 
         try:
@@ -171,6 +175,10 @@ class DatabasePipeline:
 
     def _save_crawl_log(self, spider):
         """保存爬取日志"""
+        if not self.session:
+            logger.error("数据库会话未初始化")
+            return
+
         try:
             log = CrawlLog(
                 source=spider.name,
@@ -215,6 +223,10 @@ class AnalysisPipeline:
     def process_item(self, item: Dict[str, Any], spider) -> Dict[str, Any]:
         """对Item进行NLP分析"""
 
+        if not self.session:
+            logger.error("数据库会话未初始化")
+            return item
+
         if not self.enabled:
             return item
 
@@ -243,12 +255,17 @@ class AnalysisPipeline:
 
         except Exception as e:
             logger.error(f"分析失败: {e}")
-            self.session.rollback()
+            if self.session:
+                self.session.rollback()
 
         return item
 
     def _analyze_sentiment(self, article_id: int, title: str, content: str):
         """分析情感"""
+        if not self.session:
+            logger.error("数据库会话未初始化")
+            return
+
         try:
             # 标题情感
             title_sentiment = self.sentiment_analyzer.analyze(title)
@@ -283,6 +300,10 @@ class AnalysisPipeline:
 
     def _extract_keywords(self, article_id: int, title: str, content: str):
         """提取关键词"""
+        if not self.session:
+            logger.error("数据库会话未初始化")
+            return
+
         try:
             text = f"{title} {content}"
             keywords = self.keyword_extractor.extract(text, topK=10)
