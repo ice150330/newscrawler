@@ -141,7 +141,11 @@ async def delete_article(article_id: int, db: Session = Depends(get_db_session))
     if not article:
         return ResponseModel(success=False, message="文章不存在")
 
-    article.is_deleted = True
+    from sqlalchemy import update
+
+    db.execute(
+        update(NewsArticle).where(NewsArticle.id == article_id).values(is_deleted=True)
+    )
     db.commit()
 
     return ResponseModel(message="文章已删除")

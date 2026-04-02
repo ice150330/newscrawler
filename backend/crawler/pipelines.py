@@ -7,6 +7,7 @@ import logging
 from datetime import datetime
 from typing import Dict, Any
 
+from sqlalchemy import update
 from database.models import (
     get_db_session,
     NewsArticle,
@@ -233,10 +234,12 @@ class AnalysisPipeline:
             self._extract_keywords(article_id, title, content)
 
             # 标记文章已分析
-            article = self.session.query(NewsArticle).get(article_id)
-            if article:
-                article.is_analyzed = True
-                self.session.commit()
+            self.session.execute(
+                update(NewsArticle)
+                .where(NewsArticle.id == article_id)
+                .values(is_analyzed=True)
+            )
+            self.session.commit()
 
         except Exception as e:
             logger.error(f"分析失败: {e}")
