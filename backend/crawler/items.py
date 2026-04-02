@@ -11,6 +11,9 @@ from datetime import datetime
 class NewsItem(scrapy.Item):
     """新闻文章Item"""
 
+    # 数据库ID（存储后填充）
+    db_id = scrapy.Field()
+
     # 基础信息
     url = scrapy.Field()  # 文章URL
     url_hash = scrapy.Field()  # URL哈希(MD5)
