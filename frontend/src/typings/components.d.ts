@@ -10,6 +10,7 @@ declare module 'vue' {
     ChartCard: typeof import('./../components/ChartCard.vue')['default']
     DataTable: typeof import('./../components/DataTable.vue')['default']
     Icon: typeof import('./../components/icon.vue')['default']
+    NAlert: typeof import('naive-ui')['NAlert']
     NBreadcrumb: typeof import('naive-ui')['NBreadcrumb']
     NBreadcrumbItem: typeof import('naive-ui')['NBreadcrumbItem']
     NButton: typeof import('naive-ui')['NButton']

@@ -26,6 +26,20 @@ _running_tasks: Dict[str, Dict[str, Any]] = {}
 
 def _run_spider_sync(spider_name: str, task_id: str) -> None:
     """在线程中同步执行爬虫"""
+    import sys
+    import logging
+    
+    # 配置日志输出到控制台
+    logging.basicConfig(
+        level=logging.INFO,
+        format='[%(asctime)s] [%(levelname)s] %(message)s',
+        stream=sys.stdout
+    )
+    
+    print(f"\n{'='*50}")
+    print(f"[爬虫任务] 开始执行: {spider_name} (task_id: {task_id})")
+    print(f"{'='*50}\n")
+    
     try:
         _running_tasks[task_id] = {
             "status": "running",
@@ -37,29 +51,50 @@ def _run_spider_sync(spider_name: str, task_id: str) -> None:
         from scrapy.utils.project import get_project_settings
         from spiders import get_spider  # type: ignore
 
-        settings = get_project_settings()
-        process = CrawlerProcess(settings)
-
+        print(f"[爬虫任务] 获取爬虫类: {spider_name}")
         spider_class = get_spider(spider_name)  # type: ignore
+        
         if spider_class:
+            print(f"[爬虫任务] 爬虫类: {spider_class.__name__}")
+            print(f"[爬虫任务] 初始化 Scrapy 设置...")
+            
+            settings = get_project_settings()
+            # 强制日志输出到控制台
+            settings.set('LOG_ENABLED', True)
+            settings.set('LOG_STDOUT', True)
+            
+            process = CrawlerProcess(settings)
+            
             _running_tasks[task_id]["progress"] = 10
             _running_tasks[task_id]["message"] = "正在采集数据..."
+            
+            print(f"[爬虫任务] 开始爬取数据...")
             process.crawl(spider_class)
             process.start()
-
+            
             _running_tasks[task_id] = {
                 "status": "completed",
                 "progress": 100,
                 "message": f"爬虫 {spider_name} 执行完成",
             }
+            print(f"\n[爬虫任务] 执行完成: {spider_name}\n")
         else:
             _running_tasks[task_id] = {
                 "status": "failed",
                 "progress": 0,
                 "message": f"爬虫 {spider_name} 不存在",
             }
+            print(f"[爬虫任务] 错误: 爬虫 {spider_name} 不存在")
+            
     except Exception as e:
-        _running_tasks[task_id] = {"status": "failed", "progress": 0, "message": str(e)}
+        import traceback
+        print(f"\n[爬虫任务] 执行失败: {e}")
+        traceback.print_exc()
+        _running_tasks[task_id] = {
+            "status": "failed",
+            "progress": 0,
+            "message": str(e)
+        }
 
 
 # 尝试导入 Celery 相关模块

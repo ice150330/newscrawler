@@ -145,8 +145,8 @@ async function handleSaveConfig(name: string, config: { enabled: boolean; update
 }
 
 function stopSpider(name: string) {
-  window.$message?.info(`停止爬虫: ${name}`);
-  spiderStore.runningMap[name] = false;
+  spiderStore.stopSpider(name);
+  window.$message?.info(`正在停止爬虫: ${name}`);
 }
 
 function openLogs(spiderName: string) {

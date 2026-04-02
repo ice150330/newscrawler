@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
-import { fetchSpiders, startSpider, getSpiderStatus, updateSpiderConfig } from '@/service/api/spider';
+import { fetchSpiders, startSpider, getSpiderStatus, updateSpiderConfig, stopSpiderTask } from '@/service/api/spider';
 import { fetchStats } from '@/service/api/stats';
 import type { Spider } from '@/typings/api';
 
@@ -8,6 +8,7 @@ export const useSpiderStore = defineStore('spider', () => {
   const spiders = ref<Spider[]>([]);
   const loading = ref(false);
   const runningMap = ref<Record<string, boolean>>({});
+  const taskMap = ref<Record<string, string>>({});
   const todayArticles = ref(0);
 
   async function fetchSpiderList() {
@@ -24,13 +25,27 @@ export const useSpiderStore = defineStore('spider', () => {
     runningMap.value[name] = true;
     try {
       const { data } = await startSpider(name);
-      // 可以添加轮询逻辑来更新状态
       if (data?.task_id) {
+        taskMap.value[name] = data.task_id;
         await pollStatus(data.task_id, name);
       }
-    } finally {
+    } catch (error) {
       runningMap.value[name] = false;
+      throw error;
     }
+  }
+
+  async function stopSpider(name: string) {
+    const taskId = taskMap.value[name];
+    if (taskId) {
+      try {
+        await stopSpiderTask(taskId, name);
+        delete taskMap.value[name];
+      } catch (error) {
+        console.error('停止爬虫失败:', error);
+      }
+    }
+    runningMap.value[name] = false;
   }
 
   async function pollStatus(taskId: string, spiderName: string) {
@@ -40,6 +55,7 @@ export const useSpiderStore = defineStore('spider', () => {
         if (data?.status === 'completed' || data?.status === 'failed') {
           clearInterval(interval);
           runningMap.value[spiderName] = false;
+          delete taskMap.value[spiderName];
         }
       } catch {
         clearInterval(interval);
@@ -62,12 +78,9 @@ export const useSpiderStore = defineStore('spider', () => {
   async function updateConfig(name: string, config: { enabled?: boolean; update_interval?: number }) {
     const res = await updateSpiderConfig(name, config);
     if (res.success !== false) {
-      // 更新本地数据
       const spider = spiders.value.find(s => s.name === name);
-      if (spider) {
-        if (config.enabled !== undefined) {
-          spider.enabled = config.enabled;
-        }
+      if (spider && config.enabled !== undefined) {
+        spider.enabled = config.enabled;
       }
     }
     return res;
@@ -77,9 +90,11 @@ export const useSpiderStore = defineStore('spider', () => {
     spiders,
     loading,
     runningMap,
+    taskMap,
     todayArticles,
     fetchSpiders: fetchSpiderList,
     startSpider: startSpiderByName,
+    stopSpider,
     fetchSpiderStats,
     updateConfig
   };

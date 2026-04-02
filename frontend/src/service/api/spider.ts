@@ -9,8 +9,18 @@ export function startSpider(name: string): Promise<ApiResponse<{ task_id: string
   return request.post('/spiders/run', { spider: name });
 }
 
-export function getSpiderStatus(taskId: string): Promise<ApiResponse<{ status: string; progress: number }>> {
+export function getSpiderStatus(taskId: string): Promise<ApiResponse<{
+  task_id: string;
+  status: string;
+  progress: number;
+  message: string;
+  meta: Record<string, unknown>;
+}>> {
   return request.get(`/spiders/tasks/${taskId}`);
+}
+
+export function stopSpiderTask(taskId: string, spiderName: string): Promise<ApiResponse<void>> {
+  return request.post(`/spiders/${taskId}/stop`);
 }
 
 export function updateSpiderConfig(
