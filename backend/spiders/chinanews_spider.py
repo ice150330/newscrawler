@@ -6,7 +6,7 @@ import logging
 from typing import Generator
 from urllib.parse import urljoin
 
-from scrapy.http import Response
+from scrapy.http.response import Response
 
 from spiders.base import NewsListSpider
 from crawler.items import NewsItem
@@ -17,19 +17,19 @@ logger = logging.getLogger(__name__)
 
 class ChinaNewsSpider(NewsListSpider):
     """中国新闻网爬虫"""
-    
+
     name = "chinanews"
     source = "chinanews"
     source_name = "中国新闻网"
-    
+
     # 自定义设置
     custom_settings = {
         "DOWNLOAD_DELAY": 1.5,
     }
-    
+
     # CSS选择器
     article_link_selector = "div.content_list li a::attr(href)"
-    
+
     # 详情页选择器
     title_selector = "h1::text"
     content_selector = "div.left_zw p"
@@ -69,7 +69,7 @@ class ChinaNewsSpider(NewsListSpider):
                 url, callback=self.parse_detail, meta={"source_url": response.url}
             )
 
-    def parse_detail(self, response: Response) -> NewsItem:
+    def parse_detail(self, response: Response) -> NewsItem | None:
         """解析中新网详情页
 
         示例: https://www.chinanews.com/gn/2024/01-01/xxxxxxx.shtml

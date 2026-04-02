@@ -154,8 +154,12 @@ class KeywordExtractor:
             # 过滤停用词和过短词
             filtered = []
             for item in keywords:
-                word = item[0] if withWeight else item
-                weight = item[1] if withWeight else 1.0
+                if withWeight:
+                    word = str(item[0])
+                    weight = float(item[1])
+                else:
+                    word = str(item)
+                    weight = 1.0
 
                 if len(word) >= 2 and word not in self.stopwords and not word.isdigit():
                     filtered.append((word, weight))
@@ -179,16 +183,20 @@ class KeywordExtractor:
         keywords = self.extract(text, withWeight=True)
 
         # 分词并获取词性
-        words_pos = dict(pseg.cut(text))
+        # pseg.cut 返回生成器，生成 pair 对象（word, flag 属性）
+        # 使用字典推导式显式转换，避免类型检查错误
+        words_pos = {pair.word: pair.flag for pair in pseg.cut(text)}  # type: ignore
 
         result = []
         for word, weight in keywords:
-            pos = words_pos.get(word, "unknown")
+            pos = words_pos.get(word, "unknown")  # type: ignore
             result.append((word, pos, weight))
 
         return result
 
-    def extract_textrank(self, text: str, topK: int = None) -> List[Tuple[str, float]]:
+    def extract_textrank(
+        self, text: str, topK: int | None = None
+    ) -> List[Tuple[str, float]]:
         """
         使用TextRank算法提取关键词
 

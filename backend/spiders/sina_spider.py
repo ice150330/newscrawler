@@ -6,7 +6,7 @@ import logging
 from typing import Generator
 from urllib.parse import urljoin
 
-from scrapy.http import Response
+from scrapy.http.response import Response
 
 from spiders.base import NewsListSpider
 from crawler.items import NewsItem
@@ -73,7 +73,7 @@ class SinaNewsSpider(NewsListSpider):
                 url, callback=self.parse_detail, meta={"source_url": response.url}
             )
 
-    def parse_detail(self, response: Response) -> NewsItem:
+    def parse_detail(self, response: Response) -> NewsItem | None:
         """解析新浪新闻详情页
 
         示例: https://news.sina.com.cn/c/2024-01-01/doc-ixxxxxx.shtml

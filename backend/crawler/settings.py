@@ -56,7 +56,7 @@ RETRY_HTTP_CODES = [500, 502, 503, 504, 408, 429]
 # 下载器中间件
 DOWNLOADER_MIDDLEWARES = {
     "crawler.middlewares.UserAgentMiddleware": 400,
-    "crawler.middlewares.RetryMiddleware": 550,
+    "crawler.middlewares.CustomRetryMiddleware": 550,
     # 如需代理: "scrapy.downloadermiddlewares.httpproxy.HttpProxyMiddleware": 750,
 }
 

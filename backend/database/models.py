@@ -4,7 +4,7 @@
 """
 
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, cast
 
 from sqlalchemy import (
     create_engine,
@@ -387,7 +387,7 @@ class DatabaseManager:
     """数据库管理器"""
 
     _instance: Optional["DatabaseManager"] = None
-    _engine: Optional[object] = None
+    _engine: Optional[Engine] = None
     _session_factory: Optional[sessionmaker] = None
 
     def __new__(cls) -> "DatabaseManager":
@@ -407,21 +407,23 @@ class DatabaseManager:
 
         # 创建所有表
         if self._engine is not None:
-            Base.metadata.create_all(self._engine)
+            Base.metadata.create_all(cast(Engine, self._engine))
         return self
 
-    def get_session(self) -> Session:
+    def get_session(self) -> Session | None:
         """获取数据库会话"""
         if self._session_factory is None:
             self.init_db()
+        if self._session_factory is None:
+            return None
         return self._session_factory()
 
     @property
-    def engine(self) -> Optional[Engine]:
+    def engine(self) -> Engine | None:
         """获取数据库引擎"""
         if self._engine is None:
             self.init_db()
-        return self._engine
+        return cast(Engine | None, self._engine)
 
 
 # 全局数据库管理器实例

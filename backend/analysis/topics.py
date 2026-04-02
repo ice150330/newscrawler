@@ -174,7 +174,7 @@ class TopicModeler:
 
     def _print_topics(self, num_words: int = 8):
         """打印主题信息"""
-        if not self.is_trained:
+        if not self.is_trained or self.lda_model is None:
             return
 
         logger.info("=" * 50)
@@ -196,7 +196,7 @@ class TopicModeler:
         Returns:
             [(词, 概率), ...]
         """
-        if not self.is_trained:
+        if not self.is_trained or self.lda_model is None:
             return []
 
         return self.lda_model.show_topic(topic_id, topn)
@@ -211,7 +211,7 @@ class TopicModeler:
         Returns:
             [(主题ID, 概率), ...]，按概率降序
         """
-        if not self.is_trained or not self.dictionary:
+        if not self.is_trained or not self.dictionary or not self.lda_model:
             return []
 
         try:
@@ -228,7 +228,11 @@ class TopicModeler:
             # 排序
             topic_dist = sorted(topic_dist, key=lambda x: x[1], reverse=True)
 
-            return topic_dist
+            # 类型转换
+            result: List[Tuple[int, float]] = []
+            for t in topic_dist:
+                result.append((int(t[0]), float(t[1])))  # type: ignore
+            return result
 
         except Exception as e:
             logger.error(f"主题推断失败: {e}")
@@ -362,7 +366,7 @@ class TopicModeler:
         Returns:
             评估指标
         """
-        if not self.is_trained:
+        if not self.is_trained or self.dictionary is None or self.lda_model is None:
             return {}
 
         processed = self.preprocess(texts)

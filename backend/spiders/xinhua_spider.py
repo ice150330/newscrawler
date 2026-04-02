@@ -8,7 +8,7 @@ from typing import Generator
 from urllib.parse import urljoin
 import re
 
-from scrapy.http import Response
+from scrapy.http.response import Response
 
 from spiders.base import NewsListSpider
 from crawler.items import NewsItem
@@ -77,7 +77,7 @@ class XinhuaSpider(NewsListSpider):
                 url, callback=self.parse_detail, meta={"source_url": response.url}
             )
 
-    def parse_detail(self, response: Response) -> NewsItem:
+    def parse_detail(self, response: Response) -> NewsItem | None:
         """解析新华网详情页
 
         示例: https://www.news.cn/politics/20260330/xxx/c.html

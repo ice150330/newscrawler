@@ -8,7 +8,7 @@ from typing import List
 from celery.result import AsyncResult
 from celery_app import celery_app
 from tasks import run_spider_task, revoke_spider_task
-from spiders import get_all_spiders
+from spiders import get_all_spiders  # type: ignore
 from config.settings import Config
 from api.schemas import (
     ResponseModel,
@@ -24,7 +24,7 @@ router = APIRouter()
 @router.get("/spiders", response_model=ResponseModel[List[Spider]])
 async def get_spiders():
     """获取爬虫列表"""
-    spiders = get_all_spiders()
+    spiders = get_all_spiders()  # type: ignore
 
     spider_list = []
     for name, spider_class in spiders.items():
@@ -47,7 +47,7 @@ async def run_spider(request: SpiderRunRequest):
         return ResponseModel(success=False, message="未指定爬虫名称")
 
     # 异步启动爬虫任务
-    task = run_spider_task.delay(request.spider)
+    task = run_spider_task.delay(request.spider)  # type: ignore
 
     return ResponseModel(
         data=SpiderRunResponse(task_id=task.id, message=f"爬虫 {request.spider} 已启动")
@@ -108,7 +108,7 @@ async def stop_spider(task_id: str):
         return ResponseModel(success=False, message=f"任务 {task_id} 已完成或已取消")
 
     # 发送取消任务信号
-    revoke_result = revoke_spider_task.delay(task_id)
+    revoke_result = revoke_spider_task.delay(task_id)  # type: ignore
 
     return ResponseModel(message=f"任务 {task_id} 正在取消中")
 

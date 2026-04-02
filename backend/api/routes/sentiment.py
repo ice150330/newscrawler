@@ -59,7 +59,7 @@ async def get_sentiment_trend(
     data = [
         TrendData(
             date=stat.date,
-            count=stat.article_count,
+            count=stat.total_articles,
             positive=stat.positive_count,
             negative=stat.negative_count,
             neutral=stat.neutral_count,
