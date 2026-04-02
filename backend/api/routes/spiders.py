@@ -1,5 +1,6 @@
 """
-爬虫相关 API
+爬虫相关 API - 简化版
+使用 subprocess 直接运行爬虫
 """
 
 from fastapi import APIRouter
@@ -8,6 +9,8 @@ import subprocess
 import sys
 import os
 import uuid
+import threading
+import time
 
 from api.schemas import (
     ResponseModel,
@@ -23,76 +26,152 @@ router = APIRouter()
 _running_tasks = {}
 
 
-def _run_spider_process(spider_name: str, task_id: str) -> dict:
-    """使用子进程运行爬虫"""
-    print(f"\n{'=' * 50}")
-    print(f"[爬虫任务] 开始执行: {spider_name}")
-    print(f"[爬虫任务] Task ID: {task_id}")
-    print(f"{'=' * 50}\n")
+class SpiderRunner:
+    """爬虫运行器"""
 
-    # 获取 backend 目录路径
-    backend_dir = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    # 项目根目录
-    project_root = os.path.dirname(backend_dir)
+    def __init__(self):
+        self.processes = {}
 
-    # 确保 logs 目录存在（项目根目录和 backend目录）
-    for log_dir in [
-        os.path.join(project_root, "logs"),
-        os.path.join(backend_dir, "logs"),
-    ]:
-        os.makedirs(log_dir, exist_ok=True)
+    def run(self, spider_name: str, task_id: str):
+        """在线程中运行爬虫"""
+        print(f"\n{'=' * 60}")
+        print(f"[爬虫任务] 开始执行: {spider_name}")
+        print(f"[爬虫任务] Task ID: {task_id[:8]}")
+        print(f"{'=' * 60}\n")
 
-    # 使用子进程运行爬虫
-    cmd = [sys.executable, "-m", "scrapy", "crawl", spider_name]
-
-    print(f"[爬虫任务] 命令: {' '.join(cmd)}")
-    print(f"[爬虫任务] 目录: {backend_dir}")
-    print(f"[爬虫任务] 项目根: {project_root}\n")
-
-    try:
-        # 运行子进程
-        process = subprocess.Popen(
-            cmd,
-            cwd=backend_dir,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
+        backend_dir = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         )
 
-        # 实时输出日志
-        for line in process.stdout:
-            print(f"[Scrapy] {line.rstrip()}")
+        # 确保 logs 目录存在
+        logs_dir = os.path.join(backend_dir, "logs")
+        os.makedirs(logs_dir, exist_ok=True)
 
-        # 等待完成
-        process.wait()
+        # 构建命令 - 使用日志文件
+        log_file = os.path.join(logs_dir, f"{spider_name}_{task_id[:8]}.log")
 
-        if process.returncode == 0:
-            print(f"\n[爬虫任务] 执行完成: {spider_name}\n")
-            return {
-                "status": "completed",
-                "progress": 100,
-                "message": f"爬虫 {spider_name} 执行完成",
-            }
-        else:
-            print(f"\n[爬虫任务] 执行失败，错误码: {process.returncode}\n")
-            return {
+        cmd = [
+            sys.executable,
+            "-m",
+            "scrapy",
+            "crawl",
+            spider_name,
+            "-s",
+            "LOG_FILE=" + log_file,
+            "-s",
+            "LOG_LEVEL=INFO",
+            "-s",
+            "DOWNLOAD_DELAY=1",
+        ]
+
+        print(f"[爬虫任务] 命令: {' '.join(cmd)}")
+        print(f"[爬虫任务] 目录: {backend_dir}")
+        print(f"[爬虫任务] 日志: {log_file}")
+        print(f"[爬虫任务] 正在启动...\n")
+
+        try:
+            # 启动进程
+            process = subprocess.Popen(
+                cmd,
+                cwd=backend_dir,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+                if os.name == "nt"
+                else 0,
+            )
+
+            self.processes[task_id] = process
+            _running_tasks[task_id]["pid"] = process.pid
+
+            # 读取输出
+            output_lines = []
+            for line in process.stdout:
+                line_str = line.rstrip()
+                print(f"[Scrapy] {line_str}")
+                output_lines.append(line_str)
+
+                # 更新状态
+                _running_tasks[task_id]["message"] = "正在采集数据..."
+
+            # 等待完成
+            process.wait()
+
+            # 检查结果
+            output_text = "\n".join(output_lines)
+
+            if process.returncode == 0:
+                # 检查是否爬取到数据
+                if "item_scraped_count" in output_text:
+                    import re
+
+                    match = re.search(r"item_scraped_count[:\']*\s*(\d+)", output_text)
+                    if match:
+                        count = int(match.group(1))
+                        _running_tasks[task_id] = {
+                            "status": "completed",
+                            "progress": 100,
+                            "message": f"爬取完成，共 {count} 篇文章",
+                        }
+                        print(f"\n[爬虫任务] 完成: 爬取到 {count} 篇文章\n")
+                    else:
+                        _running_tasks[task_id] = {
+                            "status": "completed",
+                            "progress": 100,
+                            "message": "爬取完成",
+                        }
+                        print(f"\n[爬虫任务] 完成\n")
+                else:
+                    _running_tasks[task_id] = {
+                        "status": "completed",
+                        "progress": 100,
+                        "message": "爬取完成（未获取到数据）",
+                    }
+                    print(f"\n[爬虫任务] 完成（未获取到数据）\n")
+            else:
+                _running_tasks[task_id] = {
+                    "status": "failed",
+                    "progress": 0,
+                    "message": f"进程返回错误码: {process.returncode}",
+                }
+                print(f"\n[爬虫任务] 失败，错误码: {process.returncode}\n")
+
+        except Exception as e:
+            print(f"\n[爬虫任务] 异常: {e}\n")
+            import traceback
+
+            traceback.print_exc()
+            _running_tasks[task_id] = {
                 "status": "failed",
                 "progress": 0,
-                "message": f"爬虫返回错误码: {process.returncode}",
+                "message": str(e),
             }
-    except Exception as e:
-        print(f"\n[爬虫任务] 执行异常: {e}\n")
-        import traceback
+        finally:
+            if task_id in self.processes:
+                del self.processes[task_id]
 
-        traceback.print_exc()
-        return {
-            "status": "failed",
-            "progress": 0,
-            "message": str(e),
-        }
+    def stop(self, task_id: str) -> bool:
+        """停止爬虫"""
+        if task_id in self.processes:
+            process = self.processes[task_id]
+            try:
+                if os.name == "nt":
+                    # Windows
+                    process.terminate()
+                else:
+                    # Linux/Mac
+                    process.terminate()
+                return True
+            except Exception as e:
+                print(f"[停止任务] 失败: {e}")
+                return False
+        return False
+
+
+# 全局运行器
+_spider_runner = SpiderRunner()
 
 
 @router.get("/spiders", response_model=ResponseModel[List[Spider]])
@@ -119,7 +198,7 @@ async def get_spiders():
 
 @router.post("/spiders/run", response_model=ResponseModel[SpiderRunResponse])
 async def run_spider(request: SpiderRunRequest):
-    """启动爬虫（同步执行）"""
+    """启动爬虫（后台线程执行）"""
     if not request.spider:
         return ResponseModel(success=False, message="未指定爬虫名称")
 
@@ -133,12 +212,14 @@ async def run_spider(request: SpiderRunRequest):
         "message": "正在启动爬虫...",
     }
 
-    # 直接运行爬虫（同步）
-    result = _run_spider_process(request.spider, task_id)
-    _running_tasks[task_id] = result
+    # 在后台线程中运行爬虫
+    thread = threading.Thread(
+        target=_spider_runner.run, args=(request.spider, task_id), daemon=True
+    )
+    thread.start()
 
     return ResponseModel(
-        data=SpiderRunResponse(task_id=task_id, message=result["message"])
+        data=SpiderRunResponse(task_id=task_id, message=f"爬虫 {request.spider} 已启动")
     )
 
 
@@ -167,10 +248,14 @@ async def get_task_status(task_id: str):
 @router.post("/spiders/{task_id}/stop", response_model=ResponseModel)
 async def stop_spider(task_id: str):
     """停止爬虫任务"""
-    # 同步模式下，任务已经执行完成
+    if _spider_runner.stop(task_id):
+        _running_tasks[task_id]["status"] = "stopped"
+        return ResponseModel(message="任务已停止")
+
     if task_id in _running_tasks:
-        _running_tasks[task_id]["status"] = "cancelled"
-        return ResponseModel(message="任务已完成或已取消")
+        _running_tasks[task_id]["status"] = "stopped"
+        return ResponseModel(message="任务已标记为停止")
+
     return ResponseModel(success=False, message=f"任务 {task_id} 不存在")
 
 
@@ -179,17 +264,14 @@ async def update_spider_config(name: str, config: SpiderConfigUpdate):
     """更新爬虫配置"""
     from config.settings import Config
 
-    # 检查爬虫是否存在
     if name not in Config.NEWS_SOURCES.SOURCES:
         return ResponseModel(success=False, message=f"爬虫 '{name}' 不存在")
 
     spider_config = Config.NEWS_SOURCES.SOURCES[name]
 
-    # 更新启用状态
     if config.enabled is not None:
         spider_config["enabled"] = config.enabled
 
-    # 更新更新间隔
     if config.update_interval is not None:
         if config.update_interval < 60:
             return ResponseModel(success=False, message="更新间隔不能少于60秒")
