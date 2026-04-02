@@ -21,7 +21,7 @@ def init_db():
     print("[OK] 数据库初始化完成")
 
 
-def run_spider(spider_name: str = None):
+def run_spider(spider_name: str | None = None):
     """启动爬虫"""
     print(f"正在启动爬虫: {spider_name or '全部'}")
 
@@ -88,19 +88,31 @@ def run_analysis():
         keyword_extractor = KeywordExtractor()
 
         for article in articles:
+            # 获取文章内容和标题
+            content = article.content
+            title = article.title
+            title_str = str(title) if title is not None else "无标题"
+
             # 情感分析
-            if article.content:
-                result = sentiment_analyzer.analyze(article.content)
-                print(f"[情感分析] {article.title[:30]}... - {result['label']}")
+            if content is not None and isinstance(content, str) and content.strip():
+                result = sentiment_analyzer.analyze(content)
+                print(f"[情感分析] {title_str[:30]}... - {result['label']}")
 
             # 关键词提取
-            if article.content:
-                keywords = keyword_extractor.extract(article.content)
+            if content is not None and isinstance(content, str) and content.strip():
+                keywords = keyword_extractor.extract(content)
                 print(
-                    f"[关键词] {article.title[:30]}... - {', '.join([k[0] for k in keywords[:3]])}"
+                    f"[关键词] {title_str[:30]}... - {', '.join([k[0] for k in keywords[:3]])}"
                 )
 
-            article.is_analyzed = True
+            # 标记为已分析
+            from sqlalchemy import update
+
+            session.execute(
+                update(NewsArticle)
+                .where(NewsArticle.id == article.id)
+                .values(is_analyzed=True)
+            )
 
         session.commit()
         print("[OK] 分析完成")
