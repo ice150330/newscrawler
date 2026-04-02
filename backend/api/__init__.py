@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from database.models import init_database
-from api.routes import stats, spiders, articles, sentiment, keywords
+from api.routes import stats, spiders, articles, sentiment, keywords, analysis, system
 
 
 @asynccontextmanager
@@ -41,6 +41,8 @@ def create_app() -> FastAPI:
     app.include_router(articles.router, prefix="/api", tags=["文章"])
     app.include_router(sentiment.router, prefix="/api", tags=["情感分析"])
     app.include_router(keywords.router, prefix="/api", tags=["关键词"])
+    app.include_router(analysis.router, prefix="/api", tags=["分析任务"])
+    app.include_router(system.router, prefix="/api", tags=["系统状态"])
 
     # 根路由 - API信息
     @app.get("/")

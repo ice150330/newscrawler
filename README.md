@@ -74,17 +74,42 @@ python run.py init
 ### 启动服务
 
 ```bash
-# 启动后端（在 backend 目录）
-python run.py web
+# 方式一：使用启动脚本（推荐）
+# Windows
+start.bat
 
-# 启动前端开发服务器（在 frontend 目录）
+# Linux/Mac
+chmod +x start.sh
+./start.sh
+
+# 方式二：手动启动
+
+# 1. 启动后端 Web 服务（在 backend 目录）
+python run.py web              # 默认 http://localhost:8000
+python run.py web --port 3000  # 指定端口
+python run.py web --reload     # 开发模式（热重载）
+
+# 2. 启动 Celery Worker（需要先启动 Redis）
+python run.py worker
+
+# 3. 开发模式启动（Web + Worker，仅用于开发）
+python run.py dev
+
+# 4. 启动前端开发服务器（在 frontend 目录）
 npm run dev
 ```
 
 后端运行在 http://localhost:8000  
-前端运行在 http://localhost:3000
+前端运行在 http://localhost:5173  
+API 文档: http://localhost:8000/docs
 
 ### 启动爬虫
+
+**方式一：前端界面启动（推荐）**
+
+启动后端和前端后，在前端界面 "爬虫管理" 页面点击启动按钮即可。
+
+**方式二：命令行启动**
 
 ```bash
 cd backend
@@ -99,6 +124,19 @@ python run.py spider sina
 python run.py spider
 ```
 
+### 运行分析
+
+**方式一：前端界面启动（推荐）**
+
+启动后端和前端后，在前端界面 "舆情分析" 页面点击 "开始分析" 按钮即可。
+
+**方式二：命令行运行**
+
+```bash
+cd backend
+python run.py analysis
+```
+
 ## 📊 数据模型
 
 ### 核心实体
@@ -109,7 +147,60 @@ python run.py spider
 - **Topic** - 主题（LDA）
 - **DailyStats** - 每日统计
 
-## 🔧 配置说明
+## 📚 命令行工具
+
+后端提供了完整的命令行工具，支持以下命令：
+
+```bash
+cd backend
+
+# 初始化数据库
+python run.py init
+
+# Web 服务
+python run.py web              # 启动 FastAPI 服务
+python run.py web --reload    # 开发模式（热重载）
+python run.py web --port 3000 # 指定端口
+
+# Celery Worker（异步任务）
+python run.py worker          # 启动 Celery Worker
+
+# 开发模式（Web + Worker）
+python run.py dev             # 同时启动 Web 和 Worker
+
+# 爬虫管理
+python run.py list            # 列出所有爬虫
+python run.py spider sina     # 启动新浪爬虫
+python run.py spider          # 启动所有爬虫
+
+# 分析任务
+python run.py analysis        # 运行分析任务
+```
+
+## ⚙️ 系统架构
+
+### 后端服务
+
+| 服务 | 说明 | 默认端口 |
+|------|------|----------|
+| FastAPI | Web API 服务 | 8000 |
+| Celery Worker | 异步任务处理器 | - |
+| Redis | Celery 消息队列 | 6379 |
+
+### API 接口
+
+| 路径 | 说明 |
+|------|------|
+| GET /api/spiders | 获取爬虫列表 |
+| POST /api/spiders/run | 启动爬虫 |
+| GET /api/spiders/tasks/{task_id} | 获取任务状态 |
+| POST /api/analysis/run | 启动分析任务 |
+| GET /api/analysis/status/{task_id} | 获取分析状态 |
+| GET /api/system/status | 获取系统状态 |
+| GET /api/articles | 获取文章列表 |
+| GET /api/stats | 获取统计数据 |
+
+## 🛠️ 配置说明
 
 编辑 `backend/config/settings.py`：
 

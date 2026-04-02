@@ -1,5 +1,68 @@
 <template>
-  <n-card title="舆情分析">
+  <n-card>
+    <template #header>
+      <div class="flex items-center justify-between">
+        <span class="text-lg font-medium">舆情分析</span>
+        <n-space>
+          <n-button @click="analysisStore.fetchPendingCount">
+            <iconify-icon icon="ep:refresh" class="mr-1" />
+            刷新
+          </n-button>
+          <n-button 
+            type="primary" 
+            :loading="analysisStore.running"
+            :disabled="analysisStore.pendingCount === 0 && !analysisStore.running"
+            @click="handleStartAnalysis"
+          >
+            <iconify-icon icon="ep:video-play" class="mr-1" />
+            {{ analysisStore.running ? '分析中...' : '开始分析' }}
+          </n-button>
+        </n-space>
+      </div>
+    </template>
+
+    <!-- 分析进度提示 -->
+    <n-alert 
+      v-if="analysisStore.running || analysisStore.taskStatus === 'completed'" 
+      :type="analysisStore.taskStatus === 'failed' ? 'error' : analysisStore.taskStatus === 'completed' ? 'success' : 'info'"
+      class="mb-4"
+    >
+      <template #header>
+        {{ analysisStore.taskStatus === 'completed' ? '分析完成' : analysisStore.taskStatus === 'failed' ? '分析失败' : '分析进度' }}
+      </template>
+      <div v-if="analysisStore.running">
+        <n-progress 
+          type="line" 
+          :percentage="analysisStore.taskProgress" 
+          :show-indicator="false"
+          class="mb-2"
+        />
+        <span>{{ analysisStore.taskMessage }}</span>
+      </div>
+      <div v-else>
+        {{ analysisStore.taskMessage }}
+      </div>
+    </n-alert>
+
+    <!-- 待分析统计 -->
+    <n-grid :x-gap="16" :cols="3" class="mb-6">
+      <n-grid-item>
+        <n-statistic label="待分析文章" :value="analysisStore.pendingCount">
+          <template #suffix>篇</template>
+        </n-statistic>
+      </n-grid-item>
+      <n-grid-item>
+        <n-statistic label="已分析文章" :value="analysisStore.analyzedCount">
+          <template #suffix>篇</template>
+        </n-statistic>
+      </n-grid-item>
+      <n-grid-item>
+        <n-statistic label="总文章数" :value="analysisStore.totalCount">
+          <template #suffix>篇</template>
+        </n-statistic>
+      </n-grid-item>
+    </n-grid>
+    
     <n-empty v-if="!hasData" description="暂无数据，请先启动爬虫采集数据" class="py-12" />
     
     <template v-else>
@@ -71,11 +134,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, toRef } from 'vue'
-import { useStatsStore } from '@/stores'
+import { useMessage } from 'naive-ui'
+import { useStatsStore, useAnalysisStore } from '@/stores'
 import { useSentimentAnalysis } from '@/composables/useSentimentAnalysis'
 import { useChart } from '@/composables/useChart'
 
 const statsStore = useStatsStore()
+const analysisStore = useAnalysisStore()
+const message = useMessage()
+
+// 使用组合式函数
 
 // 使用组合式函数
 const { 
@@ -142,9 +210,27 @@ function initSentimentTrendChart() {
   })
 }
 
+async function handleStartAnalysis() {
+  if (analysisStore.pendingCount === 0) {
+    message.info('没有需要分析的文章')
+    return
+  }
+  
+  await analysisStore.startAnalysis(false)
+  
+  if (analysisStore.taskStatus === 'completed') {
+    message.success('分析完成')
+    statsStore.fetchStats()
+    statsStore.fetchKeywords()
+  } else if (analysisStore.taskStatus === 'failed') {
+    message.error(analysisStore.taskMessage || '分析失败')
+  }
+}
+
 onMounted(() => {
   statsStore.fetchStats()
   statsStore.fetchKeywords()
+  analysisStore.fetchPendingCount()
   
   // 延迟初始化图表，确保 DOM 已渲染
   setTimeout(() => {
