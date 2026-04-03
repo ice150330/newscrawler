@@ -49,7 +49,7 @@ class DatabaseConfig:
     """数据库配置"""
 
     # 数据库类型: sqlite / mysql
-    DB_TYPE = "sqlite"
+    DB_TYPE = "mysql"
 
     # SQLite配置
     SQLITE_DB_PATH = BASE_DIR / "data" / "news_crawler.db"
@@ -58,7 +58,7 @@ class DatabaseConfig:
     MYSQL_HOST = os.getenv("MYSQL_HOST", "localhost")
     MYSQL_PORT = int(os.getenv("MYSQL_PORT", 3306))
     MYSQL_USER = os.getenv("MYSQL_USER", "root")
-    MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "")
+    MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "123456")
     MYSQL_DB = os.getenv("MYSQL_DB", "news_crawler")
 
     @classmethod

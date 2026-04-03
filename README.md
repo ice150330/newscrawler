@@ -44,7 +44,7 @@ crawler/
 
 - Python 3.9+
 - Node.js 18+
-- SQLite / MySQL
+- MySQL 8.0+ (推荐) 或 SQLite
 
 ### 安装依赖
 
@@ -64,11 +64,48 @@ cd ../frontend
 npm install
 ```
 
+### 数据库配置
+
+**方式一：使用MySQL（推荐）**
+
+```bash
+# 1. 确保MySQL服务已启动
+# Windows: net start mysql
+# Linux: sudo systemctl start mysql
+
+# 2. 初始化MySQL数据库
+cd backend
+python init_mysql.py
+
+# 默认配置：
+# - 主机: localhost
+# - 端口: 3306
+# - 用户名: root
+# - 密码: 123456
+# - 数据库: news_crawler
+```
+
+**方式二：使用SQLite（无需配置）**
+
+如需使用SQLite，修改 `backend/config/settings.py`：
+
+```python
+class DatabaseConfig:
+    DB_TYPE = "sqlite"  # 改为 sqlite
+```
+
+**详细配置说明**: [MySQL配置说明](docs/MySQL配置说明.md)
+
 ### 初始化
 
 ```bash
 cd backend
-python run.py init
+
+# MySQL数据库（推荐）
+python init_mysql.py
+
+# 或 SQLite数据库
+python run.py --init
 ```
 
 ### 启动服务
