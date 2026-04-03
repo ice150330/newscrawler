@@ -5,8 +5,8 @@ export function fetchSpiders(): Promise<ApiResponse<Spider[]>> {
   return request.get('/spiders');
 }
 
-export function startSpider(name: string): Promise<ApiResponse<{ task_id: string }>> {
-  return request.post('/spiders/run', { spider: name });
+export function startSpider(name: string, articleCount: number = 5): Promise<ApiResponse<{ task_id: string }>> {
+  return request.post('/spiders/run', { spider: name, article_count: articleCount });
 }
 
 export function getSpiderStatus(taskId: string): Promise<ApiResponse<{

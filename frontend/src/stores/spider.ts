@@ -22,10 +22,10 @@ export const useSpiderStore = defineStore('spider', () => {
     }
   }
 
-  async function startSpiderByName(name: string) {
+  async function startSpiderByName(name: string, articleCount: number = 5) {
     runningMap.value[name] = true;
     try {
-      const { data } = await startSpider(name);
+      const { data } = await startSpider(name, articleCount);
       if (data?.task_id) {
         taskMap.value[name] = data.task_id;
       }

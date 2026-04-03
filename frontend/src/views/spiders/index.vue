@@ -33,6 +33,17 @@
           <span class="text-gray-500">中国新闻网新闻采集</span>
         </div>
         <div class="flex items-center gap-2">
+          <n-form-item label="采集数量" style="margin-bottom: 0;">
+            <n-input-number
+              v-model:value="articleCount"
+              :min="1"
+              :max="100"
+              :disabled="isRunning"
+              style="width: 120px"
+            >
+              <template #suffix>篇</template>
+            </n-input-number>
+          </n-form-item>
           <n-button
             v-if="!isRunning"
             type="primary"
@@ -148,6 +159,9 @@ const spiderConfig = ref({
   update_interval: 300,
 });
 
+// 采集数量
+const articleCount = ref(5);
+
 // 计算属性
 const isRunning = computed(() => {
   return currentTaskId.value && spiderStore.runningMap[currentTaskId.value];
@@ -171,14 +185,14 @@ async function refresh() {
 }
 
 async function startSpider() {
-  const result = await spiderStore.startSpider('chinanews');
+  const result = await spiderStore.startSpider('chinanews', articleCount.value);
   if (result.success !== false && result.data?.task_id) {
     currentTaskId.value = result.data.task_id;
     progress.value = 0;
-    currentMessage.value = '正在启动爬虫...';
+    currentMessage.value = `正在启动爬虫，计划采集 ${articleCount.value} 篇文章...`;
     
     // 添加日志
-    spiderLogs.value.push(`[${new Date().toLocaleTimeString()}] [INFO] 爬虫启动`);
+    spiderLogs.value.push(`[${new Date().toLocaleTimeString()}] [INFO] 爬虫启动，计划采集 ${articleCount.value} 篇文章`);
     
     // 开始轮询状态
     startPolling();

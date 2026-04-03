@@ -48,12 +48,14 @@ class ChinaNewsSpider(NewsListSpider):
     source_selector = "a.source::text, span.source::text, div.source::text"
     editor_selector = "span.editor::text, .editor::text, div.editor::text"
 
-    def __init__(self, **kwargs):
+    def __init__(self, article_count=None, **kwargs):
         super().__init__(**kwargs)
         self.stats["optimized"] = 0
         self.stats["images_extracted"] = 0
-        self.max_articles = 5  # 限制爬取5条
+        # 从命令行参数接收article_count，默认为5
+        self.max_articles = int(article_count) if article_count else 5
         self.current_count = 0
+        logger.info(f"[{self.name}] 初始化完成，计划采集 {self.max_articles} 篇文章")
 
     def parse_list(self, response: Response) -> Generator:
         """解析中新网列表页

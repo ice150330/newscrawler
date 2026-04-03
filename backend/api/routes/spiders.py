@@ -32,11 +32,12 @@ class SpiderRunner:
     def __init__(self):
         self.processes = {}
 
-    def run(self, spider_name: str, task_id: str):
+    def run(self, spider_name: str, task_id: str, article_count: int = 5):
         """在线程中运行爬虫"""
         print(f"\n{'=' * 60}")
         print(f"[爬虫任务] 开始执行: {spider_name}")
         print(f"[爬虫任务] Task ID: {task_id[:8]}")
+        print(f"[爬虫任务] 计划采集: {article_count} 篇文章")
         print(f"{'=' * 60}\n")
 
         backend_dir = os.path.dirname(
@@ -47,7 +48,7 @@ class SpiderRunner:
         logs_dir = os.path.join(backend_dir, "logs")
         os.makedirs(logs_dir, exist_ok=True)
 
-        # 构建命令 - 使用日志文件
+        # 构建命令 - 使用日志文件，并传递article_count参数
         log_file = os.path.join(logs_dir, f"{spider_name}_{task_id[:8]}.log")
 
         cmd = [
@@ -56,6 +57,8 @@ class SpiderRunner:
             "scrapy",
             "crawl",
             spider_name,
+            "-a",
+            f"article_count={article_count}",  # 传递文章数量参数
             "-s",
             "LOG_FILE=" + log_file,
             "-s",
@@ -114,6 +117,7 @@ class SpiderRunner:
                             "status": "completed",
                             "progress": 100,
                             "message": f"爬取完成，共 {count} 篇文章",
+                            "article_count": article_count,
                         }
                         print(f"\n[爬虫任务] 完成: 爬取到 {count} 篇文章\n")
                     else:
@@ -121,6 +125,7 @@ class SpiderRunner:
                             "status": "completed",
                             "progress": 100,
                             "message": "爬取完成",
+                            "article_count": article_count,
                         }
                         print(f"\n[爬虫任务] 完成\n")
                 else:
@@ -128,6 +133,7 @@ class SpiderRunner:
                         "status": "completed",
                         "progress": 100,
                         "message": "爬取完成（未获取到数据）",
+                        "article_count": article_count,
                     }
                     print(f"\n[爬虫任务] 完成（未获取到数据）\n")
             else:
@@ -135,6 +141,7 @@ class SpiderRunner:
                     "status": "failed",
                     "progress": 0,
                     "message": f"进程返回错误码: {process.returncode}",
+                    "article_count": article_count,
                 }
                 print(f"\n[爬虫任务] 失败，错误码: {process.returncode}\n")
 
@@ -147,6 +154,7 @@ class SpiderRunner:
                 "status": "failed",
                 "progress": 0,
                 "message": str(e),
+                "article_count": article_count,
             }
         finally:
             if task_id in self.processes:
@@ -202,6 +210,11 @@ async def run_spider(request: SpiderRunRequest):
     if not request.spider:
         return ResponseModel(success=False, message="未指定爬虫名称")
 
+    # 验证article_count参数
+    article_count = request.article_count or 5
+    if article_count < 1 or article_count > 100:
+        return ResponseModel(success=False, message="文章数量必须在1-100之间")
+
     # 生成任务ID
     task_id = str(uuid.uuid4())
 
@@ -209,17 +222,23 @@ async def run_spider(request: SpiderRunRequest):
     _running_tasks[task_id] = {
         "status": "running",
         "progress": 0,
-        "message": "正在启动爬虫...",
+        "message": f"正在启动爬虫，计划采集{article_count}篇文章...",
+        "article_count": article_count,
     }
 
     # 在后台线程中运行爬虫
     thread = threading.Thread(
-        target=_spider_runner.run, args=(request.spider, task_id), daemon=True
+        target=_spider_runner.run,
+        args=(request.spider, task_id, article_count),
+        daemon=True,
     )
     thread.start()
 
     return ResponseModel(
-        data=SpiderRunResponse(task_id=task_id, message=f"爬虫 {request.spider} 已启动")
+        data=SpiderRunResponse(
+            task_id=task_id,
+            message=f"爬虫 {request.spider} 已启动，计划采集{article_count}篇文章",
+        )
     )
 
 

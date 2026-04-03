@@ -19,6 +19,7 @@ class SpiderRunRequest(BaseModel):
     """启动爬虫请求"""
 
     spider: str
+    article_count: Optional[int] = 5  # 默认爬取5篇文章
 
 
 class SpiderRunResponse(BaseModel):
