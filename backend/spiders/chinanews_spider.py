@@ -52,6 +52,8 @@ class ChinaNewsSpider(NewsListSpider):
         super().__init__(**kwargs)
         self.stats["optimized"] = 0
         self.stats["images_extracted"] = 0
+        self.max_articles = 5  # 限制爬取5条
+        self.current_count = 0
 
     def parse_list(self, response: Response) -> Generator:
         """解析中新网列表页
@@ -99,6 +101,11 @@ class ChinaNewsSpider(NewsListSpider):
 
         示例: https://www.chinanews.com/gn/2024/01-01/xxxxxxx.shtml
         """
+        # 检查是否已达到限制
+        if self.current_count >= self.max_articles:
+            logger.info(f"已达到爬取限制 {self.max_articles} 条，停止爬取")
+            return None
+
         logger.info(f"解析详情页: {response.url}")
 
         try:
@@ -153,6 +160,11 @@ class ChinaNewsSpider(NewsListSpider):
 
             self.stats["total"] += 1
             self.stats["optimized"] += 1
+            self.current_count += 1
+
+            logger.info(
+                f"[{self.current_count}/{self.max_articles}] 成功提取: {title[:30]}..."
+            )
 
             return self.create_item(
                 url=response.url,
@@ -285,34 +297,33 @@ class ChinaNewsSpider(NewsListSpider):
         return content.strip()
 
     def _extract_editor(self, response: Response) -> str:
-        """提取编辑 - 扩展选择器"""
-        # 尝试多种选择器
-        selectors = [
-            "span.editor::text",
-            ".editor::text",
-            "div.editor::text",
-            "p.editor::text",
-            "#editor::text",
-            ".article-editor::text",
+        """提取编辑 - 基于实际页面结构优化"""
+        # 策略1: 从完整HTML中提取（中新网格式：【编辑:姓名】）
+        html_text = response.text
+
+        # 匹配【编辑:姓名】或【编辑：姓名】格式
+        editor_patterns = [
+            r"【编辑[:：]\s*([^【】\s]+?)(?:\s|】|$)",  # 【编辑:张令旗】
+            r"编辑[:：]\s*([^<>,\s]+?)(?:\s|<|$)",  # 编辑:张令旗
+            r"责任编辑[:：]\s*([^<>,\s]+?)(?:\s|<|$)",  # 责任编辑:张令旗
         ]
 
-        for selector in selectors:
-            editor_text = response.css(selector).get("")
-            if editor_text:
-                # 清理文本
-                editor = re.sub(r"[编辑：|责任编辑：|編輯：]", "", editor_text)
-                editor = self.clean_text(editor)
-                if editor and len(editor) < 20:  # 编辑名通常较短
+        for pattern in editor_patterns:
+            match = re.search(pattern, html_text)
+            if match:
+                editor = match.group(1).strip()
+                # 过滤无效值
+                if (
+                    editor
+                    and 2 <= len(editor) <= 10
+                    and not any(x in editor for x in ["<", ">", "&", ";", "script"])
+                ):
                     return editor
 
-        # 尝试从页面底部信息提取
-        footer_text = response.css(".bottom, .footer, .article-info").get("")
-        if footer_text:
-            match = re.search(
-                r"[编辑：|责任编辑：|編輯：]\s*([^\s<>]{2,10})", footer_text
-            )
-            if match:
-                return match.group(1)
+        # 策略2: 从meta标签提取
+        author = response.css('meta[name="author"]::attr(content)').get("")
+        if author and len(author) <= 10:
+            return author
 
         return ""
 
@@ -480,15 +491,52 @@ class ChinaNewsSpider(NewsListSpider):
         return "其他"
 
     def _extract_subcategory(self, response: Response) -> str:
-        """提取二级分类"""
-        # 尝试从导航或面包屑提取
-        subcategory = response.css(
-            ".sub-nav .active::text, .breadcrumb li:last-child::text"
-        ).get("")
-        if subcategory:
-            return self.clean_text(subcategory)
+        """提取二级分类 - 从URL路径或页面内容分析"""
+        url = response.url
 
-        return ""
+        # 策略1: 从URL路径细分（如 /gn/2026/04-03/xxx.shtml 中的日期部分可视为时间分类）
+        # 更细的路径映射
+        subcategory_map = {
+            "/gn/": "时政",
+            "/gj/": "国际动态",
+            "/sh/": "社会百态",
+            "/ty/": "体育赛事",
+            "/yl/": "娱乐明星",
+            "/cj/": "财经要闻",
+            "/kj/": "科技创新",
+            "/wh/": "文化艺术",
+            "/mil/": "军事天地",
+            "/auto/": "汽车产业",
+            "/jk/": "健康养生",
+            "/edu/": "教育资讯",
+            "/dwq/": "大湾区",
+            "/ga/": "港澳新闻",
+            "/tw/": "台湾新闻",
+            "/hr/": "华人华侨",
+            "/cul/": "文化",
+            "/dxw/": "东西问",
+            "/shipin/": "视频新闻",
+            "/pic/": "图片新闻",
+        }
+
+        for key, value in subcategory_map.items():
+            if key in url:
+                return value
+
+        # 策略2: 尝试从页面标签或关键词提取
+        keywords_meta = self.extract_meta_content(response, "keywords")
+        if keywords_meta:
+            # 取第一个关键词作为子分类
+            first_keyword = keywords_meta.split(",")[0].strip()
+            if first_keyword and len(first_keyword) <= 20:
+                return first_keyword
+
+        # 策略3: 从页面标题或导航提取
+        nav_text = response.css(".sub-nav .active::text, .breadcrumb a::text").get("")
+        if nav_text:
+            return self.clean_text(nav_text)
+
+        return "其他"
 
     def _extract_time_from_url(self, url: str):
         """从URL提取日期作为后备方案"""
