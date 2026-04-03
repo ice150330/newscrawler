@@ -80,35 +80,19 @@ class DatabaseConfig:
 class NewsSourceConfig:
     """新闻源配置"""
 
-    # 新闻源列表
+    # 新闻源列表（专项化：只保留中国新闻网）
     SOURCES = {
-        "sina": {
-            "name": "新浪新闻",
-            "enabled": True,
-            "base_url": "https://news.sina.com.cn",
-            "list_urls": [
-                "https://news.sina.com.cn/china/",
-                "https://news.sina.com.cn/world/",
-            ],
-            "update_interval": 300,  # 更新间隔（秒）
-        },
         "chinanews": {
             "name": "中国新闻网",
             "enabled": True,
             "base_url": "https://www.chinanews.com",
             "list_urls": [
                 "https://www.chinanews.com/scroll-news/news1.html",
+                "https://www.chinanews.com/scroll-news/news2.html",
+                "https://www.chinanews.com/scroll-news/news3.html",
             ],
-            "update_interval": 300,
-        },
-        "xinhua": {
-            "name": "新华网",
-            "enabled": True,
-            "base_url": "https://www.xinhuanet.com",
-            "list_urls": [
-                "https://www.xinhuanet.com/",
-            ],
-            "update_interval": 300,
+            "update_interval": 300,  # 更新间隔（秒）
+            "max_articles_per_run": 100,  # 每次运行最大爬取数量
         },
     }
 

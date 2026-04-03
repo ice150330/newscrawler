@@ -2,7 +2,7 @@
   <n-card>
     <template #header>
       <div class="flex items-center justify-between">
-        <span class="text-lg font-medium">爬虫管理</span>
+        <span class="text-lg font-medium">中国新闻网采集器</span>
         <n-button type="primary" @click="refresh">
           <iconify-icon icon="ep:refresh" class="mr-1" />
           刷新
@@ -10,48 +10,110 @@
       </div>
     </template>
 
-    <!-- 统计信息卡片 -->
-    <n-grid :x-gap="16" :cols="4" class="mb-6">
+    <!-- 爬虫状态卡片 -->
+    <n-grid :x-gap="16" :cols="3" class="mb-6">
       <n-grid-item>
-        <n-statistic label="爬虫总数" :value="spiderStore.spiders.length" />
+        <n-statistic label="今日采集" :value="spiderStore.todayArticles" />
       </n-grid-item>
       <n-grid-item>
-        <n-statistic label="运行中" :value="runningCount" />
+        <n-statistic label="总文章数" :value="spiderStore.totalArticles" />
       </n-grid-item>
       <n-grid-item>
-        <n-statistic label="已启用" :value="enabledCount" />
-      </n-grid-item>
-      <n-grid-item>
-        <n-statistic label="今日采集" :value="todayCount" />
+        <n-statistic label="最后更新" :value="lastUpdateTime" />
       </n-grid-item>
     </n-grid>
 
-    <n-data-table :columns="columns" :data="spiderStore.spiders" :loading="spiderStore.loading" />
+    <!-- 爬虫控制面板 -->
+    <n-card class="mb-4" :bordered="false" embedded>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-4">
+          <n-tag :type="isRunning ? 'success' : 'default'" size="large">
+            {{ isRunning ? '运行中' : '已停止' }}
+          </n-tag>
+          <span class="text-gray-500">中国新闻网新闻采集</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <n-button
+            v-if="!isRunning"
+            type="primary"
+            :loading="spiderStore.loading"
+            @click="startSpider"
+          >
+            <template #icon>
+              <iconify-icon icon="ep:video-play" />
+            </template>
+            开始采集
+          </n-button>
+          <n-button
+            v-else
+            type="error"
+            @click="stopSpider"
+          >
+            <template #icon>
+              <iconify-icon icon="ep:video-pause" />
+            </template>
+            停止采集
+          </n-button>
+          <n-button @click="showLogModal = true">
+            <template #icon>
+              <iconify-icon icon="ep:document" />
+            </template>
+            查看日志
+          </n-button>
+        </div>
+      </div>
 
-    <n-divider />
+      <!-- 进度条 -->
+      <div v-if="isRunning" class="mt-4">
+        <n-progress
+          type="line"
+          :percentage="progress"
+          :indicator-placement="'inside'"
+          :processing="true"
+        />
+        <p class="text-sm text-gray-500 mt-2">{{ currentMessage }}</p>
+      </div>
+    </n-card>
 
+    <!-- 配置面板 -->
+    <n-card title="采集配置" size="small" class="mb-4">
+      <n-form inline :show-label="false">
+        <n-form-item>
+          <n-switch v-model:value="spiderConfig.enabled">
+            <template #checked>已启用</template>
+            <template #unchecked>已禁用</template>
+          </n-switch>
+        </n-form-item>
+        <n-form-item label="更新间隔">
+          <n-input-number
+            v-model:value="spiderConfig.update_interval"
+            :min="60"
+            :step="60"
+            style="width: 150px"
+          >
+            <template #suffix>秒</template>
+          </n-input-number>
+        </n-form-item>
+        <n-form-item>
+          <n-button type="primary" @click="saveConfig" :loading="saving">
+            保存配置
+          </n-button>
+        </n-form-item>
+      </n-form>
+    </n-card>
+
+    <!-- 采集说明 -->
     <n-timeline>
-      <n-timeline-item type="info" title="启动爬虫" content="点击启动按钮开始采集新闻数据" />
-      <n-timeline-item type="success" title="数据分析" content="采集完成后自动进行情感分析" />
-      <n-timeline-item type="warning" title="查看结果" content="在数据大屏和文章列表中查看结果" />
+      <n-timeline-item type="info" title="启动采集" content="点击开始采集按钮启动新闻数据抓取" />
+      <n-timeline-item type="success" title="数据处理" content="采集完成后自动进行内容清洗和存储" />
+      <n-timeline-item type="warning" title="查看结果" content="在文章列表和数据分析页面查看采集结果" />
     </n-timeline>
-
-    <!-- 配置对话框 -->
-    <SpiderConfigModal
-      v-model:show="showConfigModal"
-      :spider-name="selectedSpider?.name || ''"
-      :initial-config="{
-        enabled: selectedSpider?.enabled ?? true,
-        update_interval: 300
-      }"
-      @save="handleSaveConfig"
-    />
 
     <!-- 日志查看器模态框 -->
     <n-modal v-model:show="showLogModal" preset="card" title="爬虫日志" style="width: 800px">
       <n-scrollbar style="height: 400px;">
-        <div style="background: #1e1e1e; color: #d4d4d4; padding: 16px; font-family: monospace;">
-          <div v-for="(log, index) in spiderLogs" :key="index" style="margin-bottom: 8px;">
+        <div style="background: #1e1e1e; color: #d4d4d4; padding: 16px; font-family: monospace; font-size: 12px;">
+          <div v-for="(log, index) in spiderLogs" :key="index" style="margin-bottom: 4px;">
             {{ log }}
           </div>
         </div>
@@ -64,106 +126,127 @@
 </template>
 
 <script setup lang="ts">
-import { h, onMounted, ref, computed } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Icon } from '@iconify/vue';
-import type { DataTableColumns } from 'naive-ui';
 import { useSpiderStore } from '@/stores';
 import type { Spider } from '@/typings/api';
-import SpiderActions from './components/spider-actions.vue';
-import SpiderConfigModal from './components/spider-config-modal.vue';
 
 const spiderStore = useSpiderStore();
 const IconifyIcon = Icon;
 
-// 日志查看器相关
+// 状态
 const showLogModal = ref(false);
+const saving = ref(false);
 const spiderLogs = ref<string[]>([]);
-const currentSpider = ref<string>('');
+const currentTaskId = ref<string>('');
+const progress = ref(0);
+const currentMessage = ref('');
 
-// 配置对话框相关
-const showConfigModal = ref(false);
-const selectedSpider = ref<Spider | null>(null);
-
-// 统计信息计算属性
-const runningCount = computed(() => {
-  return Object.values(spiderStore.runningMap).filter(Boolean).length;
+// 配置
+const spiderConfig = ref({
+  enabled: true,
+  update_interval: 300,
 });
 
-const enabledCount = computed(() => {
-  return spiderStore.spiders.filter(s => s.enabled).length;
+// 计算属性
+const isRunning = computed(() => {
+  return currentTaskId.value && spiderStore.runningMap[currentTaskId.value];
 });
 
-const todayCount = computed(() => spiderStore.todayArticles);
+const lastUpdateTime = computed(() => {
+  // 这里可以从store获取最后更新时间
+  return '未记录';
+});
 
-const columns: DataTableColumns<Spider> = [
-  { title: '爬虫名称', key: 'name' },
-  { title: '新闻源', key: 'sourceName' },
-  { title: '描述', key: 'description' },
-  {
-    title: '状态',
-    key: 'enabled',
-    render(row) {
-      return h('n-tag', { type: row.enabled ? 'success' : 'default' }, row.enabled ? '已启用' : '已禁用');
-    }
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 240,
-    render(row) {
-      return h(SpiderActions, {
-        enabled: row.enabled,
-        loading: spiderStore.runningMap[row.name] ?? false,
-        onStart: () => spiderStore.startSpider(row.name),
-        onConfig: () => openConfig(row),
-        onStop: () => stopSpider(row.name),
-        onLogs: () => openLogs(row.name)
-      });
-    }
+// 方法
+async function refresh() {
+  await spiderStore.fetchSpiders();
+  await spiderStore.fetchSpiderStats();
+  
+  // 更新配置
+  const spider = spiderStore.spiders[0];
+  if (spider) {
+    spiderConfig.value.enabled = spider.enabled;
   }
-];
-
-function refresh() {
-  spiderStore.fetchSpiders();
-  spiderStore.fetchSpiderStats();
 }
 
-function openConfig(row: Spider) {
-  selectedSpider.value = row;
-  showConfigModal.value = true;
-}
-
-async function handleSaveConfig(name: string, config: { enabled: boolean; update_interval: number }) {
-  const res = await spiderStore.updateConfig(name, config);
-  if (res.success !== false) {
-    window.$message?.success('配置已保存');
-    // 刷新列表
-    spiderStore.fetchSpiders();
+async function startSpider() {
+  const result = await spiderStore.startSpider('chinanews');
+  if (result.success !== false && result.data?.task_id) {
+    currentTaskId.value = result.data.task_id;
+    progress.value = 0;
+    currentMessage.value = '正在启动爬虫...';
+    
+    // 添加日志
+    spiderLogs.value.push(`[${new Date().toLocaleTimeString()}] [INFO] 爬虫启动`);
+    
+    // 开始轮询状态
+    startPolling();
   } else {
-    window.$message?.error(res.message || '保存失败');
+    window.$message?.error(result.message || '启动失败');
   }
 }
 
-function stopSpider(name: string) {
-  spiderStore.stopSpider(name);
-  window.$message?.info(`正在停止爬虫: ${name}`);
+async function stopSpider() {
+  if (currentTaskId.value) {
+    await spiderStore.stopSpider(currentTaskId.value);
+    spiderLogs.value.push(`[${new Date().toLocaleTimeString()}] [INFO] 爬虫停止`);
+    currentTaskId.value = '';
+    progress.value = 0;
+  }
 }
 
-function openLogs(spiderName: string) {
-  currentSpider.value = spiderName;
-  spiderLogs.value = [
-    `[${new Date().toLocaleTimeString()}] [INFO] 爬虫 ${spiderName} 启动`,
-    `[${new Date().toLocaleTimeString()}] [INFO] 开始采集数据...`,
-    `[${new Date().toLocaleTimeString()}] [INFO] 已采集 10 篇文章`,
-    `[${new Date().toLocaleTimeString()}] [INFO] 正在处理第 11-20 篇文章`,
-    `[${new Date().toLocaleTimeString()}] [INFO] 数据采集完成`,
-    `[${new Date().toLocaleTimeString()}] [INFO] 爬虫 ${spiderName} 停止`,
-  ];
-  showLogModal.value = true;
+async function saveConfig() {
+  saving.value = true;
+  const result = await spiderStore.updateConfig('chinanews', spiderConfig.value);
+  saving.value = false;
+  
+  if (result.success !== false) {
+    window.$message?.success('配置已保存');
+  } else {
+    window.$message?.error(result.message || '保存失败');
+  }
+}
+
+let pollInterval: ReturnType<typeof setInterval> | null = null;
+
+function startPolling() {
+  if (pollInterval) clearInterval(pollInterval);
+  
+  pollInterval = setInterval(async () => {
+    if (!currentTaskId.value) {
+      if (pollInterval) clearInterval(pollInterval);
+      return;
+    }
+    
+    const status = await spiderStore.getTaskStatus(currentTaskId.value);
+    if (status.data) {
+      progress.value = status.data.progress || 0;
+      currentMessage.value = status.data.message || '';
+      
+      // 更新日志
+      if (status.data.message) {
+        spiderLogs.value.push(`[${new Date().toLocaleTimeString()}] [INFO] ${status.data.message}`);
+      }
+      
+      // 任务完成或失败
+      if (status.data.status === 'completed' || status.data.status === 'failed') {
+        if (pollInterval) clearInterval(pollInterval);
+        if (status.data.status === 'completed') {
+          window.$message?.success('采集完成');
+        } else {
+          window.$message?.error('采集失败: ' + status.data.message);
+        }
+      }
+    }
+  }, 2000);
 }
 
 onMounted(() => {
-  spiderStore.fetchSpiders();
-  spiderStore.fetchSpiderStats();
+  refresh();
+});
+
+onUnmounted(() => {
+  if (pollInterval) clearInterval(pollInterval);
 });
 </script>

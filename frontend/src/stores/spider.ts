@@ -2,7 +2,7 @@ import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import { fetchSpiders, startSpider, getSpiderStatus, updateSpiderConfig, stopSpiderTask } from '@/service/api/spider';
 import { fetchStats } from '@/service/api/stats';
-import type { Spider } from '@/typings/api';
+import type { Spider, TaskStatus } from '@/typings/api';
 
 export const useSpiderStore = defineStore('spider', () => {
   const spiders = ref<Spider[]>([]);
@@ -10,6 +10,7 @@ export const useSpiderStore = defineStore('spider', () => {
   const runningMap = ref<Record<string, boolean>>({});
   const taskMap = ref<Record<string, string>>({});
   const todayArticles = ref(0);
+  const totalArticles = ref(0);
 
   async function fetchSpiderList() {
     loading.value = true;
@@ -27,11 +28,11 @@ export const useSpiderStore = defineStore('spider', () => {
       const { data } = await startSpider(name);
       if (data?.task_id) {
         taskMap.value[name] = data.task_id;
-        await pollStatus(data.task_id, name);
       }
+      return { success: true, data };
     } catch (error) {
       runningMap.value[name] = false;
-      throw error;
+      return { success: false, message: String(error) };
     }
   }
 
@@ -48,20 +49,14 @@ export const useSpiderStore = defineStore('spider', () => {
     runningMap.value[name] = false;
   }
 
-  async function pollStatus(taskId: string, spiderName: string) {
-    const interval = setInterval(async () => {
-      try {
-        const { data } = await getSpiderStatus(taskId);
-        if (data?.status === 'completed' || data?.status === 'failed') {
-          clearInterval(interval);
-          runningMap.value[spiderName] = false;
-          delete taskMap.value[spiderName];
-        }
-      } catch {
-        clearInterval(interval);
-        runningMap.value[spiderName] = false;
-      }
-    }, 2000);
+  async function getTaskStatus(taskId: string): Promise<{ data?: TaskStatus }> {
+    try {
+      const { data } = await getSpiderStatus(taskId);
+      return { data };
+    } catch (error) {
+      console.error('获取任务状态失败:', error);
+      return {};
+    }
   }
 
   async function fetchSpiderStats() {
@@ -69,6 +64,7 @@ export const useSpiderStore = defineStore('spider', () => {
       const { data } = await fetchStats();
       if (data) {
         todayArticles.value = data.todayArticles || 0;
+        totalArticles.value = data.totalArticles || 0;
       }
     } catch {
       // 静默失败，保持当前值
@@ -92,9 +88,11 @@ export const useSpiderStore = defineStore('spider', () => {
     runningMap,
     taskMap,
     todayArticles,
+    totalArticles,
     fetchSpiders: fetchSpiderList,
     startSpider: startSpiderByName,
     stopSpider,
+    getTaskStatus,
     fetchSpiderStats,
     updateConfig
   };

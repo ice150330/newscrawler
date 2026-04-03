@@ -93,6 +93,14 @@ export interface Spider {
   enabled: boolean;
 }
 
+// 爬虫任务状态
+export interface TaskStatus {
+  task_id: string;
+  status: string;
+  progress: number;
+  message: string;
+}
+
 // 话题
 export interface Topic {
   id: number;
