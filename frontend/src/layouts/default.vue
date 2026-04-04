@@ -93,6 +93,11 @@ const menuOptions: MenuOption[] = [
     key: '/analysis',
     icon: () => h(IconifyIcon, { icon: 'ep:pie-chart' }),
     label: '舆情分析'
+  },
+  {
+    key: '/mining',
+    icon: () => h(IconifyIcon, { icon: 'ep:data-analysis' }),
+    label: '深度洞察'
   }
 ];
 
