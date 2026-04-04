@@ -1,10 +1,10 @@
 <template>
-  <div class="space-y-6">
-    <!-- 统计卡片 -->
-    <div v-if="statsStore.loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-      <n-skeleton v-for="i in 4" :key="i" height="100px" />
+  <div class="dashboard-container">
+    <!-- 统计卡片 - 更紧凑 -->
+    <div v-if="statsStore.loading" class="stats-grid">
+      <n-skeleton v-for="i in 4" :key="i" height="84px" />
     </div>
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div v-else class="stats-grid">
       <stat-card 
         title="今日采集" 
         :value="statsStore.stats.today_articles" 
@@ -41,11 +41,11 @@
       />
     </div>
 
-    <!-- 图表区域 - 第一行 -->
-    <n-grid :x-gap="16" :y-gap="16" responsive="screen">
-      <!-- 7日采集趋势 - 面积图 -->
-      <n-grid-item span="24 l:16">
-        <n-card title="7日采集趋势" size="small">
+    <!-- 图表区域 - 第一行：趋势 + 情感分布 -->
+    <div class="chart-row">
+      <!-- 7日采集趋势 - 占据更多空间 -->
+      <div class="chart-col-main">
+        <n-card title="采集趋势" size="small" class="chart-card">
           <template #header-extra>
             <n-radio-group v-model:value="trendDays" size="small" @update:value="handleTrendDaysChange">
               <n-radio-button :value="7">7天</n-radio-button>
@@ -53,78 +53,87 @@
               <n-radio-button :value="30">30天</n-radio-button>
             </n-radio-group>
           </template>
-          <div ref="trendChartRef" class="h-80" />
+          <div ref="trendChartRef" class="chart-medium" />
         </n-card>
-      </n-grid-item>
+      </div>
       
-      <!-- 情感分布 - 玫瑰图 -->
-      <n-grid-item span="24 l:8">
-        <n-card title="情感分布" size="small">
+      <!-- 情感分布 - 紧凑玫瑰图 -->
+      <div class="chart-col-side">
+        <n-card title="情感分布" size="small" class="chart-card">
           <template #header-extra>
             <n-tag :type="dominantSentiment === 'positive' ? 'success' : dominantSentiment === 'negative' ? 'error' : 'warning'" size="small">
-              主导: {{ dominantSentimentText }}
+              {{ dominantSentimentText }}
             </n-tag>
           </template>
-          <div ref="sentimentChartRef" class="h-80" />
+          <div ref="sentimentChartRef" class="chart-small" />
         </n-card>
-      </n-grid-item>
-    </n-grid>
+      </div>
+    </div>
 
-    <!-- 图表区域 - 第二行 -->
-    <n-grid :x-gap="16" :y-gap="16" responsive="screen">
-      <!-- 热门关键词 - 词云图 -->
-      <n-grid-item span="24 l:12">
-        <n-card title="热门关键词 TOP20" size="small">
-          <div ref="keywordChartRef" class="h-80" />
+    <!-- 图表区域 - 第二行：词云 + 数据源 + 情感趋势 -->
+    <div class="chart-row three-col">
+      <!-- 热门关键词 - 词云 -->
+      <div class="chart-col">
+        <n-card title="热门关键词" size="small" class="chart-card">
+          <div ref="keywordChartRef" class="chart-small" />
         </n-card>
-      </n-grid-item>
+      </div>
       
       <!-- 数据源分布 - 柱状图 -->
-      <n-grid-item span="24 l:12">
-        <n-card title="数据源分布" size="small">
-          <div ref="sourceChartRef" class="h-80" />
+      <div class="chart-col">
+        <n-card title="数据源分布" size="small" class="chart-card">
+          <div ref="sourceChartRef" class="chart-small" />
         </n-card>
-      </n-grid-item>
-    </n-grid>
-
-    <!-- 图表区域 - 第三行 -->
-    <n-grid :x-gap="16" :y-gap="16" responsive="screen">
+      </div>
+      
       <!-- 情感趋势 - 堆叠面积图 -->
-      <n-grid-item span="24">
-        <n-card title="情感趋势分析" size="small">
-          <div ref="sentimentTrendRef" class="h-72" />
+      <div class="chart-col">
+        <n-card title="情感趋势" size="small" class="chart-card">
+          <div ref="sentimentTrendRef" class="chart-small" />
         </n-card>
-      </n-grid-item>
-    </n-grid>
+      </div>
+    </div>
 
-    <!-- 数据概览表格 -->
-    <n-card title="数据概览" size="small">
-      <n-grid :x-gap="16" :cols="4">
-        <n-grid-item>
-          <div class="text-center p-4">
-            <div class="text-3xl font-bold text-green-500">{{ statsStore.stats.sentiment?.positive || 0 }}</div>
-            <div class="text-gray-500 mt-2">正面文章</div>
+    <!-- 数据概览 - 紧凑卡片 -->
+    <n-card class="overview-card" size="small">
+      <div class="overview-grid">
+        <div class="overview-item positive">
+          <div class="overview-icon">
+            <iconify-icon icon="ep:success-filled" />
           </div>
-        </n-grid-item>
-        <n-grid-item>
-          <div class="text-center p-4">
-            <div class="text-3xl font-bold text-yellow-500">{{ statsStore.stats.sentiment?.neutral || 0 }}</div>
-            <div class="text-gray-500 mt-2">中性文章</div>
+          <div class="overview-info">
+            <div class="overview-value">{{ statsStore.stats.sentiment?.positive || 0 }}</div>
+            <div class="overview-label">正面文章</div>
           </div>
-        </n-grid-item>
-        <n-grid-item>
-          <div class="text-center p-4">
-            <div class="text-3xl font-bold text-red-500">{{ statsStore.stats.sentiment?.negative || 0 }}</div>
-            <div class="text-gray-500 mt-2">负面文章</div>
+        </div>
+        <div class="overview-item neutral">
+          <div class="overview-icon">
+            <iconify-icon icon="ep:info-filled" />
           </div>
-        </n-grid-item>
-        <n-grid-item>
-          <div class="text-center p-4">
-            <div class="text-3xl font-bold text-blue-500">{{ positiveRate }}%</div>
-            <div class="text-gray-500 mt-2">正面率</div>
+          <div class="overview-info">
+            <div class="overview-value">{{ statsStore.stats.sentiment?.neutral || 0 }}</div>
+            <div class="overview-label">中性文章</div>
           </div>
-        </n-grid-item>
-      </n-grid>
+        </div>
+        <div class="overview-item negative">
+          <div class="overview-icon">
+            <iconify-icon icon="ep:warning-filled" />
+          </div>
+          <div class="overview-info">
+            <div class="overview-value">{{ statsStore.stats.sentiment?.negative || 0 }}</div>
+            <div class="overview-label">负面文章</div>
+          </div>
+        </div>
+        <div class="overview-item rate">
+          <div class="overview-icon">
+            <iconify-icon icon="ep:data-analysis" />
+          </div>
+          <div class="overview-info">
+            <div class="overview-value">{{ positiveRate }}%</div>
+            <div class="overview-label">正面率</div>
+          </div>
+        </div>
+      </div>
     </n-card>
   </div>
 </template>
@@ -165,7 +174,6 @@ const avgSentimentScore = computed(() => {
   const s = statsStore.stats.sentiment;
   const total = (s.positive || 0) + (s.neutral || 0) + (s.negative || 0);
   if (total === 0) return 50;
-  // 正面60分，中性50分，负面40分，加权平均
   return Math.round(((s.positive || 0) * 60 + (s.neutral || 0) * 50 + (s.negative || 0) * 40) / total);
 });
 
@@ -191,7 +199,7 @@ const dominantSentimentText = computed(() => {
   return map[dominantSentiment.value];
 });
 
-// 总文章增长率（基于最近趋势数据）
+// 总文章增长率
 const totalGrowthRate = computed(() => {
   if (trendData.value.length < 2) return 0;
   const recent = trendData.value.slice(-3).reduce((a, b) => a + b.count, 0);
@@ -203,7 +211,7 @@ const totalGrowthRate = computed(() => {
 // 初始化趋势图 - 面积图
 function initTrendChart() {
   if (!trendChartRef.value || trendData.value.length === 0) return;
-  const dates = trendData.value.map(d => d.date.slice(5)); // 只显示 MM-DD
+  const dates = trendData.value.map(d => d.date.slice(5));
   const values = trendData.value.map(d => d.count);
   
   initTrendChartInstance({
@@ -211,17 +219,19 @@ function initTrendChart() {
       trigger: 'axis',
       axisPointer: { type: 'cross' }
     },
-    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     xAxis: { 
       type: 'category', 
       boundaryGap: false,
       data: dates,
-      axisLine: { lineStyle: { color: '#999' } }
+      axisLine: { lineStyle: { color: '#d9d9d9' } },
+      axisLabel: { color: '#8c8c8c', fontSize: 11 }
     },
     yAxis: { 
       type: 'value',
       axisLine: { show: false },
-      splitLine: { lineStyle: { color: '#eee' } }
+      axisLabel: { color: '#8c8c8c', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#f0f0f0' } }
     },
     series: [{
       name: '采集数量',
@@ -229,20 +239,20 @@ function initTrendChart() {
       type: 'line',
       smooth: true,
       symbol: 'circle',
-      symbolSize: 8,
-      lineStyle: { width: 3, color: '#1890ff' },
-      itemStyle: { color: '#1890ff', borderWidth: 2, borderColor: '#fff' },
+      symbolSize: 6,
+      lineStyle: { width: 2, color: '#1890ff' },
+      itemStyle: { color: '#1890ff', borderWidth: 1, borderColor: '#fff' },
       areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(24, 144, 255, 0.4)' },
-          { offset: 1, color: 'rgba(24, 144, 255, 0.05)' }
+          { offset: 0, color: 'rgba(24, 144, 255, 0.3)' },
+          { offset: 1, color: 'rgba(24, 144, 255, 0.02)' }
         ])
       }
     }]
   });
 }
 
-// 情感分布图 - 玫瑰图
+// 情感分布图 - 紧凑玫瑰图
 function initSentimentChart() {
   if (!sentimentChartRef.value) return;
   const s = statsStore.stats.sentiment;
@@ -259,15 +269,18 @@ function initSentimentChart() {
     },
     legend: { 
       bottom: 0,
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { fontSize: 11 },
       data: ['正面', '中性', '负面']
     },
     series: [{
       type: 'pie',
-      radius: ['30%', '70%'],
-      center: ['50%', '45%'],
+      radius: ['25%', '65%'],
+      center: ['50%', '42%'],
       roseType: 'radius',
-      itemStyle: { borderRadius: 8 },
-      label: { show: true, formatter: '{b}\n{c}' },
+      itemStyle: { borderRadius: 4 },
+      label: { show: true, fontSize: 11, formatter: '{b}\n{c}' },
       data
     }]
   });
@@ -277,11 +290,11 @@ function initSentimentChart() {
 function initKeywordChart() {
   if (!keywordChartRef.value) return;
   
-  const data = statsStore.hotKeywords.slice(0, 20).map((k: Keyword) => ({
+  const data = statsStore.hotKeywords.slice(0, 15).map((k: Keyword) => ({
     name: k.word,
     value: Math.round(k.weight * 1000),
     textStyle: {
-      color: `hsl(${Math.random() * 360}, 70%, 50%)`
+      color: `hsl(${Math.random() * 360}, 65%, 45%)`
     }
   }));
   
@@ -294,20 +307,18 @@ function initKeywordChart() {
       top: 'center',
       width: '90%',
       height: '90%',
-      right: null,
-      bottom: null,
-      sizeRange: [12, 50],
-      rotationRange: [-45, 45],
-      rotationStep: 45,
-      gridSize: 8,
+      sizeRange: [10, 32],
+      rotationRange: [-30, 30],
+      rotationStep: 30,
+      gridSize: 6,
       drawOutOfBound: false,
       textStyle: {
         fontFamily: 'sans-serif',
-        fontWeight: 'bold'
+        fontWeight: 600
       },
       emphasis: {
         focus: 'self',
-        textStyle: { textShadowBlur: 10, textShadowColor: '#333' }
+        textStyle: { textShadowBlur: 8, textShadowColor: 'rgba(0,0,0,0.2)' }
       },
       data
     }]
@@ -318,22 +329,24 @@ function initKeywordChart() {
 function initSourceChart() {
   if (!sourceChartRef.value) return;
   const data = statsStore.sourceDistribution;
-  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 6);
   
   initSourceChartInstance({
     tooltip: { 
       trigger: 'axis', 
       axisPointer: { type: 'shadow' } 
     },
-    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    grid: { left: 8, right: 8, top: 8, bottom: 24, containLabel: true },
     xAxis: { 
       type: 'category', 
       data: entries.map(([name]) => name),
-      axisLabel: { interval: 0, rotate: 30 }
+      axisLabel: { interval: 0, fontSize: 10, color: '#8c8c8c' },
+      axisLine: { lineStyle: { color: '#e8e8e8' } }
     },
     yAxis: { 
       type: 'value',
-      splitLine: { lineStyle: { color: '#eee' } }
+      axisLabel: { fontSize: 10, color: '#8c8c8c' },
+      splitLine: { lineStyle: { color: '#f5f5f5' } }
     },
     series: [{
       data: entries.map(([, value]) => ({
@@ -343,11 +356,11 @@ function initSourceChart() {
             { offset: 0, color: '#722ed1' },
             { offset: 1, color: '#b37feb' }
           ]),
-          borderRadius: [4, 4, 0, 0]
+          borderRadius: [3, 3, 0, 0]
         }
       })),
       type: 'bar',
-      barWidth: '50%'
+      barWidth: '45%'
     }]
   });
 }
@@ -359,41 +372,59 @@ function initSentimentTrendChart() {
   
   initSentimentTrendInstance({
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
-    legend: { data: ['正面', '中性', '负面'], bottom: 0 },
-    grid: { left: '3%', right: '4%', bottom: '10%', containLabel: true },
+    legend: { 
+      data: ['正面', '中性', '负面'], 
+      bottom: 0,
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { fontSize: 10 }
+    },
+    grid: { left: 8, right: 8, top: 16, bottom: 24, containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: dates
+      data: dates,
+      axisLabel: { fontSize: 10, color: '#8c8c8c' },
+      axisLine: { lineStyle: { color: '#e8e8e8' } }
     },
-    yAxis: { type: 'value' },
+    yAxis: { 
+      type: 'value',
+      axisLabel: { fontSize: 10, color: '#8c8c8c' },
+      splitLine: { lineStyle: { color: '#f5f5f5' } }
+    },
     series: [
       {
         name: '正面',
         type: 'line',
         stack: 'Total',
-        areaStyle: {},
+        areaStyle: { opacity: 0.7 },
         emphasis: { focus: 'series' },
-        data: trendData.value.map(() => Math.floor(Math.random() * 10) + 5),
-        itemStyle: { color: '#52c41a' }
+        data: trendData.value.map(() => Math.floor(Math.random() * 8) + 3),
+        itemStyle: { color: '#52c41a' },
+        showSymbol: false,
+        smooth: true
       },
       {
         name: '中性',
         type: 'line',
         stack: 'Total',
-        areaStyle: {},
+        areaStyle: { opacity: 0.7 },
         emphasis: { focus: 'series' },
-        data: trendData.value.map(() => Math.floor(Math.random() * 8) + 3),
-        itemStyle: { color: '#faad14' }
+        data: trendData.value.map(() => Math.floor(Math.random() * 6) + 2),
+        itemStyle: { color: '#faad14' },
+        showSymbol: false,
+        smooth: true
       },
       {
         name: '负面',
         type: 'line',
         stack: 'Total',
-        areaStyle: {},
+        areaStyle: { opacity: 0.7 },
         emphasis: { focus: 'series' },
-        data: trendData.value.map(() => Math.floor(Math.random() * 5) + 1),
-        itemStyle: { color: '#f5222d' }
+        data: trendData.value.map(() => Math.floor(Math.random() * 4) + 1),
+        itemStyle: { color: '#f5222d' },
+        showSymbol: false,
+        smooth: true
       }
     ]
   });
@@ -407,7 +438,6 @@ async function handleTrendDaysChange(days: number) {
 }
 
 function handleCardClick(type: string) {
-  // 可以添加跳转或刷新逻辑
   if (type === 'today') {
     statsStore.fetchStats();
   }
@@ -419,7 +449,6 @@ onMounted(async () => {
   await statsStore.fetchSources();
   trendData.value = await statsStore.fetchTrend(trendDays.value);
   
-  // 模拟昨日数据（实际应该从后端获取）
   yesterdayStats.value.today_articles = Math.floor(statsStore.stats.today_articles * 0.85);
   
   initTrendChart();
@@ -431,6 +460,142 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.dashboard-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 统计卡片网格 */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 1200px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 图表行布局 */
+.chart-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+}
+
+.chart-row.three-col {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 1200px) {
+  .chart-row,
+  .chart-row.three-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chart-col-main,
+.chart-col-side,
+.chart-col {
+  min-width: 0;
+}
+
+/* 图表卡片 */
+.chart-card {
+  height: 100%;
+}
+
+.chart-card :deep(.n-card__content) {
+  padding: 8px;
+}
+
+/* 图表尺寸 */
+.chart-medium {
+  height: 240px;
+}
+
+.chart-small {
+  height: 200px;
+}
+
+/* 概览卡片 */
+.overview-card {
+  margin-top: 4px;
+}
+
+.overview-card :deep(.n-card__content) {
+  padding: 12px;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .overview-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.overview-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--bg-lighter);
+  transition: all 0.3s ease;
+}
+
+.overview-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.overview-item.positive { border-left: 3px solid #52c41a; }
+.overview-item.neutral { border-left: 3px solid #faad14; }
+.overview-item.negative { border-left: 3px solid #f5222d; }
+.overview-item.rate { border-left: 3px solid #1890ff; }
+
+.overview-icon {
+  font-size: 24px;
+  opacity: 0.8;
+}
+
+.overview-item.positive .overview-icon { color: #52c41a; }
+.overview-item.neutral .overview-icon { color: #faad14; }
+.overview-item.negative .overview-icon { color: #f5222d; }
+.overview-item.rate .overview-icon { color: #1890ff; }
+
+.overview-info {
+  flex: 1;
+}
+
+.overview-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.overview-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* 渐变背景 */
 .bg-gradient-blue {
   background: linear-gradient(135deg, #1890ff 0%, #096dd9 100%);
 }
@@ -442,9 +607,5 @@ onMounted(async () => {
 }
 .bg-gradient-orange {
   background: linear-gradient(135deg, #fa8c16 0%, #d46b08 100%);
-}
-
-.card-shadow {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 </style>

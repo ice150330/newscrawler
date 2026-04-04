@@ -1,44 +1,166 @@
+@import './common.css';
+
+/* ==================== 全局基础样式 ==================== */
+
 * {
-  margin: 0;
-  padding: 0;
   box-sizing: border-box;
 }
 
-html, body {
-  height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+html {
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* 滚动条样式 */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  color: var(--text-primary);
+  background-color: #f0f2f5;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+/* ==================== ECharts 图表全局样式优化 ==================== */
+
+/* 图表提示框 */
+.chart-tooltip {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-md) !important;
+  padding: var(--space-sm) !important;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 3px;
+/* 图表坐标轴文字 */
+.chart-axis-text {
+  font-size: 11px !important;
+  color: var(--text-muted) !important;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+/* 图表网格 */
+.chart-grid {
+  left: '3%' !important;
+  right: '3%' !important;
+  bottom: '3%' !important;
+  top: '10%' !important;
+  containLabel: true !important;
 }
 
-/* 工具类 */
-.card-shadow {
-  box-shadow: 0 1px 2px -2px rgba(0, 0, 0, 0.16), 
-              0 3px 6px 0 rgba(0, 0, 0, 0.12), 
-              0 5px 12px 4px rgba(0, 0, 0, 0.09);
+/* ==================== Naive UI 组件样式覆盖 ==================== */
+
+/* 卡片标题 */
+.n-card__header {
+  font-weight: 500;
+  font-size: 14px;
 }
 
-.gradient-text {
-  background: linear-gradient(90deg, #1890ff, #722ed1);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+/* 紧凑卡片 */
+.n-card--small .n-card__content {
+  padding: var(--space-md);
+}
+
+.n-card--small .n-card__header {
+  padding: var(--space-sm) var(--space-md);
+}
+
+/* 按钮 */
+.n-button {
+  font-weight: 500;
+}
+
+/* 标签 */
+.n-tag {
+  font-weight: 500;
+}
+
+/* 表格 */
+.n-data-table .n-data-table-th {
+  font-weight: 600;
+  background-color: var(--bg-lighter);
+}
+
+/* 表单 */
+.n-form-item .n-form-item-label {
+  font-weight: 500;
+}
+
+/* ==================== 布局辅助类 ==================== */
+
+/* 页面容器 */
+.page-container {
+  padding: var(--space-md);
+  max-width: 1920px;
+  margin: 0 auto;
+}
+
+/* 弹性布局 */
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flex-column {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 文本截断 */
+.text-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text-ellipsis-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 间距工具 */
+.mt-1 { margin-top: var(--space-xs); }
+.mt-2 { margin-top: var(--space-sm); }
+.mt-3 { margin-top: var(--space-md); }
+.mt-4 { margin-top: var(--space-lg); }
+
+.mb-1 { margin-bottom: var(--space-xs); }
+.mb-2 { margin-bottom: var(--space-sm); }
+.mb-3 { margin-bottom: var(--space-md); }
+.mb-4 { margin-bottom: var(--space-lg); }
+
+.p-1 { padding: var(--space-xs); }
+.p-2 { padding: var(--space-sm); }
+.p-3 { padding: var(--space-md); }
+.p-4 { padding: var(--space-lg); }
+
+/* ==================== 响应式断点 ==================== */
+
+@media (min-width: 1920px) {
+  .page-container {
+    padding: var(--space-lg);
+  }
+}
+
+@media (max-width: 1280px) {
+  html {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 768px) {
+  html {
+    font-size: 12px;
+  }
+  
+  .page-container {
+    padding: var(--space-sm);
+  }
 }

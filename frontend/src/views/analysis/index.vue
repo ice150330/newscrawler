@@ -1,9 +1,9 @@
 <template>
-  <div class="space-y-4">
-    <!-- 页面标题栏 -->
-    <n-card size="small">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-4">
+  <div class="analysis-container">
+    <!-- 页面标题栏 - 紧凑 -->
+    <n-card size="small" class="header-card">
+      <div class="flex-between">
+        <div class="flex items-center gap-3">
           <span class="text-lg font-medium">舆情分析中心</span>
           <n-tag :type="analysisStore.running ? 'success' : 'default'" size="small">
             <template #icon>
@@ -13,254 +13,237 @@
           </n-tag>
         </div>
         <n-space>
-          <n-button @click="refreshAll">
+          <n-button size="small" @click="refreshAll">
             <iconify-icon icon="ep:refresh" class="mr-1" />
-            刷新数据
+            刷新
           </n-button>
           <n-button 
+            size="small"
             type="primary" 
             :loading="analysisStore.running"
             :disabled="analysisStore.pendingCount === 0 && !analysisStore.running"
             @click="handleStartAnalysis"
           >
             <iconify-icon icon="ep:video-play" class="mr-1" />
-            {{ analysisStore.running ? `分析中 ${analysisStore.taskProgress}%` : '开始分析' }}
+            {{ analysisStore.running ? `${analysisStore.taskProgress}%` : '开始分析' }}
           </n-button>
         </n-space>
       </div>
     </n-card>
 
-    <!-- 分析进度 -->
+    <!-- 分析进度 - 紧凑 -->
     <n-collapse-transition :show="analysisStore.running || analysisStore.taskStatus === 'completed'">
       <n-alert 
         :type="analysisStore.taskStatus === 'failed' ? 'error' : analysisStore.taskStatus === 'completed' ? 'success' : 'info'"
-        class="mb-4"
+        class="compact-alert"
         closable
       >
         <template #header>
-          {{ analysisStore.taskStatus === 'completed' ? '✅ 分析完成' : analysisStore.taskStatus === 'failed' ? '❌ 分析失败' : '🔄 正在分析' }}
+          <span class="text-sm">
+            {{ analysisStore.taskStatus === 'completed' ? '✅ 分析完成' : analysisStore.taskStatus === 'failed' ? '❌ 分析失败' : '🔄 正在分析' }}
+          </span>
         </template>
         <n-progress 
           type="line" 
           :percentage="analysisStore.taskProgress" 
           :indicator-placement="'inside'"
           :status="analysisStore.taskStatus === 'failed' ? 'error' : analysisStore.taskStatus === 'completed' ? 'success' : 'default'"
-          class="mt-2"
+          :height="6"
         />
-        <div class="mt-2 text-sm">{{ analysisStore.taskMessage }}</div>
+        <div class="text-xs text-gray-500 mt-1">{{ analysisStore.taskMessage }}</div>
       </n-alert>
     </n-collapse-transition>
 
-    <!-- 数据概览卡片 -->
-    <n-grid :x-gap="16" :y-gap="16" responsive="screen" :cols="4">
-      <n-grid-item span="2 s:1">
-        <n-card size="small" class="stat-card">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="text-gray-500 text-sm">待分析文章</div>
-              <div class="text-2xl font-bold mt-1">{{ analysisStore.pendingCount }}</div>
-            </div>
-            <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center">
-              <iconify-icon icon="ep:document" class="text-2xl text-blue-500" />
-            </div>
-          </div>
-        </n-card>
-      </n-grid-item>
-      
-      <n-grid-item span="2 s:1">
-        <n-card size="small" class="stat-card">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="text-gray-500 text-sm">已分析文章</div>
-              <div class="text-2xl font-bold mt-1">{{ analysisStore.analyzedCount }}</div>
-            </div>
-            <div class="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center">
-              <iconify-icon icon="ep:check" class="text-2xl text-green-500" />
-            </div>
-          </div>
-        </n-card>
-      </n-grid-item>
-      
-      <n-grid-item span="2 s:1">
-        <n-card size="small" class="stat-card">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="text-gray-500 text-sm">总文章数</div>
-              <div class="text-2xl font-bold mt-1">{{ analysisStore.totalCount }}</div>
-            </div>
-            <div class="w-12 h-12 rounded-full bg-purple-50 flex items-center justify-center">
-              <iconify-icon icon="ep:collection" class="text-2xl text-purple-500" />
-            </div>
-          </div>
-        </n-card>
-      </n-grid-item>
-      
-      <n-grid-item span="2 s:1">
-        <n-card size="small" class="stat-card">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="text-gray-500 text-sm">分析覆盖率</div>
-              <div class="text-2xl font-bold mt-1">{{ analysisCoverage }}%</div>
-            </div>
-            <div class="w-12 h-12 rounded-full bg-orange-50 flex items-center justify-center">
-              <iconify-icon icon="ep:pie-chart" class="text-2xl text-orange-500" />
-            </div>
-          </div>
-        </n-card>
-      </n-grid-item>
-    </n-grid>
+    <!-- 数据概览卡片 - 紧凑网格 -->
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-box-icon blue">
+          <iconify-icon icon="ep:document" />
+        </div>
+        <div class="stat-box-content">
+          <div class="stat-box-value">{{ analysisStore.pendingCount }}</div>
+          <div class="stat-box-label">待分析</div>
+        </div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-box-icon green">
+          <iconify-icon icon="ep:check" />
+        </div>
+        <div class="stat-box-content">
+          <div class="stat-box-value">{{ analysisStore.analyzedCount }}</div>
+          <div class="stat-box-label">已分析</div>
+        </div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-box-icon purple">
+          <iconify-icon icon="ep:collection" />
+        </div>
+        <div class="stat-box-content">
+          <div class="stat-box-value">{{ analysisStore.totalCount }}</div>
+          <div class="stat-box-label">总文章</div>
+        </div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-box-icon orange">
+          <iconify-icon icon="ep:pie-chart" />
+        </div>
+        <div class="stat-box-content">
+          <div class="stat-box-value">{{ analysisCoverage }}%</div>
+          <div class="stat-box-label">覆盖率</div>
+        </div>
+      </div>
+    </div>
 
     <n-empty v-if="!hasData" description="暂无数据，请先启动爬虫采集数据" class="py-12" />
     
     <template v-else>
-      <!-- 情感分析仪表盘 -->
-      <n-card title="情感分析概览" size="small">
-        <n-grid :x-gap="16" :cols="3" responsive="screen">
+      <!-- 情感分析仪表盘 - 三列紧凑布局 -->
+      <n-card title="情感分析概览" size="small" class="compact-card">
+        <div class="dashboard-grid">
           <!-- 平均情感得分 -->
-          <n-grid-item span="3 s:1">
-            <div class="text-center p-4">
-              <div class="text-gray-500 mb-4">平均情感得分</div>
-              <n-progress
-                type="circle"
-                :percentage="Math.round(avgScore * 100)"
-                :color="avgScoreColor"
-                :stroke-width="10"
-                class="mb-4"
-              />
-              <div class="text-3xl font-bold" :style="{ color: avgScoreColor }">
-                {{ (avgScore * 100).toFixed(0) }}
-              </div>
-              <n-tag :type="avgScore > 0.6 ? 'success' : avgScore < 0.4 ? 'error' : 'warning'" size="small" class="mt-2">
-                {{ avgScoreLabel }}
-              </n-tag>
+          <div class="dashboard-item">
+            <div class="dashboard-label">平均情感得分</div>
+            <n-progress
+              type="circle"
+              :percentage="Math.round(avgScore * 100)"
+              :color="avgScoreColor"
+              :stroke-width="8"
+              :width="100"
+            />
+            <div class="dashboard-value" :style="{ color: avgScoreColor }">
+              {{ (avgScore * 100).toFixed(0) }}
             </div>
-          </n-grid-item>
+            <n-tag :type="avgScore > 0.6 ? 'success' : avgScore < 0.4 ? 'error' : 'warning'" size="small">
+              {{ avgScoreLabel }}
+            </n-tag>
+          </div>
           
           <!-- 舆情热度指数 -->
-          <n-grid-item span="3 s:1">
-            <div class="text-center p-4">
-              <div class="text-gray-500 mb-4">舆情热度指数</div>
-              <n-progress
-                type="circle"
-                :percentage="heatIndex"
-                :color="heatColor"
-                :stroke-width="10"
-                class="mb-4"
-              />
-              <div class="text-3xl font-bold" :style="{ color: heatColor }">
-                {{ heatIndex }}
-              </div>
-              <n-tag :type="heatIndex > 70 ? 'error' : heatIndex > 40 ? 'warning' : 'success'" size="small" class="mt-2">
-                {{ heatLabel }}
-              </n-tag>
+          <div class="dashboard-item">
+            <div class="dashboard-label">舆情热度指数</div>
+            <n-progress
+              type="circle"
+              :percentage="heatIndex"
+              :color="heatColor"
+              :stroke-width="8"
+              :width="100"
+            />
+            <div class="dashboard-value" :style="{ color: heatColor }">
+              {{ heatIndex }}
             </div>
-          </n-grid-item>
+            <n-tag :type="heatIndex > 70 ? 'error' : heatIndex > 40 ? 'warning' : 'success'" size="small">
+              {{ heatLabel }}
+            </n-tag>
+          </div>
           
           <!-- 主要情感倾向 -->
-          <n-grid-item span="3 s:1">
-            <div class="text-center p-4">
-              <div class="text-gray-500 mb-4">主要情感倾向</div>
-              <div ref="sentimentPieRef" class="h-40"></div>
-              <div class="mt-2">
-                <n-tag :type="dominantType" size="large">{{ dominantText }}</n-tag>
-              </div>
-            </div>
-          </n-grid-item>
-        </n-grid>
+          <div class="dashboard-item">
+            <div class="dashboard-label">主要情感倾向</div>
+            <div ref="sentimentPieRef" class="mini-chart"></div>
+            <n-tag :type="dominantType" size="small">{{ dominantText }}</n-tag>
+          </div>
+        </div>
       </n-card>
 
-      <!-- 图表区域 -->
-      <n-grid :x-gap="16" :y-gap="16" responsive="screen">
-        <!-- 情感趋势 -->
-        <n-grid-item span="24 l:12">
-          <n-card title="情感趋势变化" size="small">
-            <div ref="trendChartRef" class="h-72"></div>
-          </n-card>
-        </n-grid-item>
+      <!-- 图表区域 - 两列紧凑布局 -->
+      <div class="charts-row">
+        <n-card title="情感趋势变化" size="small" class="compact-card chart-card">
+          <div ref="trendChartRef" class="chart-area"></div>
+        </n-card>
         
-        <!-- 情感分布对比 -->
-        <n-grid-item span="24 l:12">
-          <n-card title="情感分布" size="small">
-            <div ref="distributionRef" class="h-72"></div>
-          </n-card>
-        </n-grid-item>
-      </n-grid>
+        <n-card title="情感分布对比" size="small" class="compact-card chart-card">
+          <div ref="distributionRef" class="chart-area"></div>
+        </n-card>
+      </div>
 
-      <!-- 关键词分析 -->
-      <n-card title="关键词情感分析" size="small">
-        <n-tabs type="line" animated>
-          <n-tab-pane name="positive" tab="正面关键词">
-            <div class="flex flex-wrap gap-2 p-4">
+      <!-- 关键词分析 - 紧凑标签云 -->
+      <n-card title="关键词情感分析" size="small" class="compact-card">
+        <n-tabs type="line" size="small" animated class="compact-tabs">
+          <n-tab-pane name="positive" tab="正面">
+            <div class="keyword-cloud">
               <n-tag 
                 v-for="word in positiveKeywords" 
                 :key="word.word"
                 type="success"
-                size="large"
+                size="small"
+                class="keyword-tag"
               >
                 {{ word.word }}
-                <span class="text-xs opacity-70 ml-1">{{ word.count }}次</span>
+                <span class="keyword-count">{{ word.count }}</span>
               </n-tag>
-              <n-empty v-if="positiveKeywords.length === 0" description="暂无数据" class="w-full py-8" />
+              <n-empty v-if="positiveKeywords.length === 0" description="暂无数据" class="py-6" />
             </div>
           </n-tab-pane>
-          <n-tab-pane name="negative" tab="负面关键词">
-            <div class="flex flex-wrap gap-2 p-4">
+          <n-tab-pane name="negative" tab="负面">
+            <div class="keyword-cloud">
               <n-tag 
                 v-for="word in negativeKeywords" 
                 :key="word.word"
                 type="error"
-                size="large"
+                size="small"
+                class="keyword-tag"
               >
                 {{ word.word }}
-                <span class="text-xs opacity-70 ml-1">{{ word.count }}次</span>
+                <span class="keyword-count">{{ word.count }}</span>
               </n-tag>
-              <n-empty v-if="negativeKeywords.length === 0" description="暂无数据" class="w-full py-8" />
+              <n-empty v-if="negativeKeywords.length === 0" description="暂无数据" class="py-6" />
             </div>
           </n-tab-pane>
-          <n-tab-pane name="neutral" tab="中性关键词">
-            <div class="flex flex-wrap gap-2 p-4">
+          <n-tab-pane name="neutral" tab="中性">
+            <div class="keyword-cloud">
               <n-tag 
                 v-for="word in neutralKeywords" 
                 :key="word.word"
                 type="warning"
-                size="large"
+                size="small"
+                class="keyword-tag"
               >
                 {{ word.word }}
-                <span class="text-xs opacity-70 ml-1">{{ word.count }}次</span>
+                <span class="keyword-count">{{ word.count }}</span>
               </n-tag>
-              <n-empty v-if="neutralKeywords.length === 0" description="暂无数据" class="w-full py-8" />
+              <n-empty v-if="neutralKeywords.length === 0" description="暂无数据" class="py-6" />
             </div>
           </n-tab-pane>
         </n-tabs>
       </n-card>
 
-      <!-- 舆情报告 -->
-      <n-card title="智能舆情报告" size="small">
-        <n-descriptions bordered :column="2">
-          <n-descriptions-item label="数据概况">
-            共采集 <strong>{{ statsStore.stats.total_articles }}</strong> 篇文章，
-            其中已分析 <strong>{{ analysisStore.analyzedCount }}</strong> 篇，
-            分析覆盖率 <strong>{{ analysisCoverage }}%</strong>
-          </n-descriptions-item>
-          <n-descriptions-item label="情感分布">
-            正面文章 <strong class="text-green-500">{{ statsStore.stats.sentiment?.positive || 0 }}</strong> 篇
-            ({{ positiveRate }}%)，
-            负面文章 <strong class="text-red-500">{{ statsStore.stats.sentiment?.negative || 0 }}</strong> 篇
-            ({{ negativeRate }}%)
-          </n-descriptions-item>
-          <n-descriptions-item label="舆情评估">
-            {{ sentimentEvaluation }}
-          </n-descriptions-item>
-          <n-descriptions-item label="热点关注">
-            热门关键词：{{ hotKeywordsText }}
-          </n-descriptions-item>
-        </n-descriptions>
+      <!-- 舆情报告 - 简洁描述 -->
+      <n-card title="智能舆情报告" size="small" class="compact-card report-card">
+        <div class="report-content">
+          <div class="report-row">
+            <div class="report-item">
+              <span class="report-label">数据概况：</span>
+              <span class="report-text">
+                共采集 <strong>{{ statsStore.stats.total_articles }}</strong> 篇，
+                已分析 <strong>{{ analysisStore.analyzedCount }}</strong> 篇，
+                覆盖率 <strong>{{ analysisCoverage }}%</strong>
+              </span>
+            </div>
+            <div class="report-item">
+              <span class="report-label">情感分布：</span>
+              <span class="report-text">
+                正面 <strong class="text-success">{{ statsStore.stats.sentiment?.positive || 0 }}</strong> 篇 ({{ positiveRate }}%)，
+                负面 <strong class="text-error">{{ statsStore.stats.sentiment?.negative || 0 }}</strong> 篇 ({{ negativeRate }}%)
+              </span>
+            </div>
+          </div>
+          <div class="report-row">
+            <div class="report-item">
+              <span class="report-label">舆情评估：</span>
+              <span class="report-text">{{ sentimentEvaluation }}</span>
+            </div>
+            <div class="report-item">
+              <span class="report-label">热点关注：</span>
+              <span class="report-text">{{ hotKeywordsText }}</span>
+            </div>
+          </div>
+        </div>
         
-        <n-divider />
+        <n-divider style="margin: 12px 0;" />
         
-        <div class="text-gray-700 leading-relaxed">
-          <h4 class="font-medium mb-2">📊 分析总结</h4>
-          <p>{{ analysisSummary }}</p>
+        <div class="report-summary">
+          <h4 class="report-title">📊 分析总结</h4>
+          <p class="report-desc">{{ analysisSummary }}</p>
         </div>
       </n-card>
     </template>
@@ -299,12 +282,11 @@ const analysisCoverage = computed(() => {
 // 情感数据
 const sentiment = computed(() => statsStore.stats.sentiment || { positive: 0, neutral: 0, negative: 0 })
 
-// 平均情感得分 (0-1)
+// 平均情感得分
 const avgScore = computed(() => {
   const s = sentiment.value
   const total = s.positive + s.neutral + s.neutral
   if (total === 0) return 0.5
-  // 正面1分，中性0.5分，负面0分
   return (s.positive * 1 + s.neutral * 0.5) / total
 })
 
@@ -322,10 +304,9 @@ const avgScoreLabel = computed(() => {
   return '较为负面'
 })
 
-// 舆情热度指数 (0-100)
+// 舆情热度指数
 const heatIndex = computed(() => {
   const total = statsStore.stats.total_articles
-  // 基于文章数量计算热度
   if (total > 1000) return Math.min(95, 70 + (total - 1000) / 100)
   if (total > 500) return 50 + (total - 500) / 10
   if (total > 100) return 20 + (total - 100) / 5
@@ -405,7 +386,7 @@ const neutralKeywords = computed(() => [
 const sentimentEvaluation = computed(() => {
   const score = avgScore.value
   const heat = heatIndex.value
-  if (score > 0.7 && heat > 60) return '🔥 正面舆情高发，关注度高，建议保持'
+  if (score > 0.7 && heat > 60) return '🔥 正面舆情高发，关注度高'
   if (score > 0.7) return '✅ 整体舆情良好，关注度一般'
   if (score < 0.4 && heat > 60) return '⚠️ 负面舆情高发，需重点关注'
   if (score < 0.4) return '❗ 存在负面舆情，建议关注'
@@ -415,27 +396,27 @@ const sentimentEvaluation = computed(() => {
 // 分析总结
 const analysisSummary = computed(() => {
   const parts = []
-  parts.push(`基于对 ${analysisStore.analyzedCount} 篇文章的情感分析，`)
-  parts.push(`当前舆情整体呈现「${dominantText.value.replace('主导', '')}」态势。`)
-  parts.push(`正面文章占比 ${positiveRate.value}%，`)
-  parts.push(`负面文章占比 ${negativeRate.value}%。`)
-  parts.push(`热门关键词显示公众关注焦点集中在「${hotKeywordsText.value}」等方面。`)
-  parts.push(`建议${avgScore.value > 0.6 ? '继续保持当前良好的舆情态势，' : '加强舆情监测和引导，'}`)
-  parts.push(`${heatIndex.value > 60 ? '由于舆情热度较高，需密切关注后续发展。' : '当前舆情热度适中，可按常规节奏处理。'}`)
+  parts.push(`基于对 ${analysisStore.analyzedCount} 篇文章的分析，`)
+  parts.push(`当前舆情整体呈「${dominantText.value.replace('主导', '')}」态势。`)
+  parts.push(`正面占比 ${positiveRate.value}%，负面占比 ${negativeRate.value}%。`)
+  parts.push(`公众关注「${hotKeywordsText.value}」等方面。`)
+  parts.push(`建议${avgScore.value > 0.6 ? '继续保持良好态势，' : '加强舆情监测和引导，'}`)
+  parts.push(`${heatIndex.value > 60 ? '因热度较高需密切关注后续。' : '当前热度适中，可按常规处理。'}`)
   return parts.join('')
 })
 
 // 初始化图表
 function initCharts() {
-  // 情感饼图
+  // 情感饼图 - 迷你
   if (sentimentPieRef.value) {
     initPieChart({
+      grid: { left: 0, right: 0, top: 0, bottom: 0 },
       series: [{
         type: 'pie',
-        radius: ['40%', '70%'],
+        radius: ['35%', '65%'],
+        center: ['50%', '50%'],
         avoidLabelOverlap: false,
         label: { show: false },
-        emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' }},
         data: [
           { value: sentiment.value.positive, name: '正面', itemStyle: { color: '#18a058' }},
           { value: sentiment.value.neutral, name: '中性', itemStyle: { color: '#f0a020' }},
@@ -449,8 +430,20 @@ function initCharts() {
   if (trendChartRef.value) {
     initTrendChart({
       tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] },
-      yAxis: { type: 'value', name: '文章数' },
+      grid: { left: 8, right: 16, top: 16, bottom: 24, containLabel: true },
+      xAxis: { 
+        type: 'category', 
+        data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+        axisLabel: { fontSize: 10, color: '#8c8c8c' },
+        axisLine: { lineStyle: { color: '#e8e8e8' } }
+      },
+      yAxis: { 
+        type: 'value', 
+        name: '数量',
+        nameTextStyle: { fontSize: 10 },
+        axisLabel: { fontSize: 10, color: '#8c8c8c' },
+        splitLine: { lineStyle: { color: '#f5f5f5' } }
+      },
       series: [
         { name: '正面', type: 'line', smooth: true, data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#18a058' }},
         { name: '负面', type: 'line', smooth: true, data: [20, 12, 21, 14, 30, 20, 15], itemStyle: { color: '#d03050' }}
@@ -462,8 +455,17 @@ function initCharts() {
   if (distributionRef.value) {
     initDistributionChart({
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }},
-      xAxis: { type: 'category', data: ['正面', '中性', '负面'] },
-      yAxis: { type: 'value' },
+      grid: { left: 8, right: 8, top: 16, bottom: 24, containLabel: true },
+      xAxis: { 
+        type: 'category', 
+        data: ['正面', '中性', '负面'],
+        axisLabel: { fontSize: 11, color: '#595959' }
+      },
+      yAxis: { 
+        type: 'value',
+        axisLabel: { fontSize: 10, color: '#8c8c8c' },
+        splitLine: { lineStyle: { color: '#f5f5f5' } }
+      },
       series: [{
         data: [
           { value: sentiment.value.positive, itemStyle: { color: '#18a058' }},
@@ -471,8 +473,8 @@ function initCharts() {
           { value: sentiment.value.negative, itemStyle: { color: '#d03050' }}
         ],
         type: 'bar',
-        barWidth: '50%',
-        label: { show: true, position: 'top' }
+        barWidth: '45%',
+        label: { show: true, position: 'top', fontSize: 11 }
       }]
     })
   }
@@ -507,21 +509,247 @@ onMounted(() => {
   refreshAll()
 })
 
-// 监听数据变化重新渲染图表
 watch(() => statsStore.stats, () => {
   initCharts()
 }, { deep: true })
 </script>
 
 <style scoped>
-.stat-card {
-  transition: all 0.3s ease;
-}
-.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+.analysis-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
+/* 头部卡片 */
+.header-card :deep(.n-card__content) {
+  padding: 10px 16px;
+}
+
+/* 紧凑警告 */
+.compact-alert {
+  margin: 0;
+}
+.compact-alert :deep(.n-alert__body) {
+  padding: 8px 12px;
+}
+
+/* 统计行 */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .stats-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.stat-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+
+.stat-box-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: #fff;
+}
+
+.stat-box-icon.blue { background: linear-gradient(135deg, #1890ff, #096dd9); }
+.stat-box-icon.green { background: linear-gradient(135deg, #52c41a, #389e0d); }
+.stat-box-icon.purple { background: linear-gradient(135deg, #722ed1, #531dab); }
+.stat-box-icon.orange { background: linear-gradient(135deg, #fa8c16, #d46b08); }
+
+.stat-box-content {
+  flex: 1;
+}
+
+.stat-box-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #262626;
+  line-height: 1.2;
+}
+
+.stat-box-label {
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+/* 紧凑卡片 */
+.compact-card :deep(.n-card__content) {
+  padding: 12px;
+}
+
+.compact-card :deep(.n-card__header) {
+  padding: 8px 12px;
+}
+
+/* 仪表盘网格 */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dashboard-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #fafafa;
+  border-radius: 8px;
+}
+
+.dashboard-label {
+  font-size: 13px;
+  color: #595959;
+}
+
+.dashboard-value {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.mini-chart {
+  width: 100px;
+  height: 80px;
+}
+
+/* 图表行 */
+.charts-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .charts-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chart-card {
+  min-height: 280px;
+}
+
+.chart-area {
+  height: 220px;
+}
+
+/* 关键词云 */
+.keyword-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+}
+
+.keyword-tag {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.keyword-tag:hover {
+  transform: scale(1.05);
+}
+
+.keyword-count {
+  font-size: 10px;
+  opacity: 0.8;
+  margin-left: 4px;
+}
+
+/* 紧凑标签页 */
+.compact-tabs :deep(.n-tabs-nav) {
+  margin-bottom: 8px;
+}
+
+/* 报告卡片 */
+.report-card {
+  background: linear-gradient(to bottom, #fff, #fafafa);
+}
+
+.report-content {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 16px;
+}
+
+@media (max-width: 768px) {
+  .report-content {
+    grid-template-columns: 1fr;
+  }
+}
+
+.report-row {
+  display: contents;
+}
+
+.report-item {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.report-label {
+  color: #8c8c8c;
+  white-space: nowrap;
+}
+
+.report-text {
+  color: #262626;
+}
+
+.report-text strong {
+  font-weight: 600;
+}
+
+.report-summary {
+  padding: 0 4px;
+}
+
+.report-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+  color: #262626;
+}
+
+.report-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #595959;
+  margin: 0;
+}
+
+/* 文字颜色工具类 */
+.text-success { color: #18a058; }
+.text-error { color: #d03050; }
+.text-warning { color: #f0a020; }
+
+/* 动画 */
 .animate-spin {
   animation: spin 1s linear infinite;
 }
