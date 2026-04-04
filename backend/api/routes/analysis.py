@@ -175,7 +175,9 @@ async def run_analysis(force: bool = False):
 
 @router.get("/analysis/status/{task_id}")
 async def get_analysis_status(task_id: str):
-    """获取分析任务状态"""
+    """
+    获取分析任务状态
+    """
     if _try_celery and celery_app:
         from celery.result import AsyncResult
 
@@ -216,72 +218,6 @@ async def get_analysis_status(task_id: str):
         progress = task_info.get("progress", 0)
         message = task_info.get("message", "")
         meta = task_info
-
-    return ResponseModel(
-        data={
-            "task_id": task_id,
-            "status": status,
-            "progress": progress,
-            "message": message,
-            "meta": meta,
-        }
-    )
-
-
-@router.get("/analysis/pending")
-async def get_pending_count():
-    """获取待分析文章数量"""
-    from database.models import get_db_session, NewsArticle
-
-    session = get_db_session()
-    try:
-        pending_count = session.query(NewsArticle).filter_by(is_analyzed=False).count()
-        total_count = session.query(NewsArticle).count()
-
-        return ResponseModel(
-            data={
-                "pending_count": pending_count,
-                "total_count": total_count,
-                "analyzed_count": total_count - pending_count,
-            }
-        )
-    finally:
-        session.close()
-
-
-@router.get("/analysis/status/{task_id}")
-async def get_analysis_status(task_id: str):
-    """
-    获取分析任务状态
-    """
-    result = AsyncResult(task_id, app=celery_app)
-
-    if result.state == "PENDING":
-        status = "pending"
-        progress = 0
-        message = "任务等待中..."
-        meta = {}
-    elif result.state == "PROGRESS":
-        status = "running"
-        meta = result.info if result.info else {}
-        progress = meta.get("progress", 0)
-        message = meta.get("message", "正在分析...")
-    elif result.state == "SUCCESS":
-        task_result = result.result if result.result else {}
-        status = "completed"
-        progress = 100
-        message = task_result.get("message", "分析完成")
-        meta = task_result
-    elif result.state == "FAILURE":
-        status = "failed"
-        progress = 0
-        meta = {"error": str(result.result)} if result.result else {}
-        message = meta.get("error", "任务执行失败")
-    else:
-        status = result.state.lower()
-        progress = 0
-        message = f"任务状态: {result.state}"
-        meta = {}
 
     return ResponseModel(
         data={

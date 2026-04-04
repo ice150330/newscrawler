@@ -4,10 +4,11 @@ import { fetchStats, fetchTrend, fetchTopKeywords, fetchSourceDistribution } fro
 import type { StatsData, Keyword } from '@/typings/api';
 
 export const useStatsStore = defineStore('stats', () => {
+  // 使用与后端一致的字段名
   const stats = ref<StatsData>({
-    todayCount: 0,
-    totalArticles: 0,
-    sources: 0,
+    today_articles: 0,
+    total_articles: 0,
+    sources: {},
     sentiment: { positive: 0, neutral: 0, negative: 0 }
   });
   const loading = ref(false);
@@ -26,10 +27,11 @@ export const useStatsStore = defineStore('stats', () => {
     try {
       const res = await fetchStats();
       if (res.data) {
+        // 直接使用后端返回的数据格式
         stats.value = {
-          todayCount: res.data.todayCount || res.data.todayArticles || 0,
-          totalArticles: res.data.totalArticles || 0,
-          sources: Object.keys(res.data.sources || {}).length,
+          today_articles: res.data.today_articles || 0,
+          total_articles: res.data.total_articles || 0,
+          sources: res.data.sources || {},
           sentiment: res.data.sentiment || { positive: 0, neutral: 0, negative: 0 }
         };
       }

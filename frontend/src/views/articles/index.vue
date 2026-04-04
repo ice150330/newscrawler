@@ -43,7 +43,7 @@ import { deleteArticle, fetchSources } from '@/service/api';
 import { debounce } from '@/utils';
 import type { Article, ArticleQuery } from '@/typings/api';
 import type { DataTableColumns } from 'naive-ui';
-import { useMessage } from 'naive-ui';
+import { useMessage, NTag } from 'naive-ui';
 
 const router = useRouter();
 const articleStore = useArticleStore();
@@ -65,13 +65,35 @@ const sentimentOptions = [
   { label: '负面', value: 'negative' }
 ];
 
+// 渲染情感标签
+function renderSentiment(row: Article) {
+  const label = row.sentiment_label;
+  if (!label) return h(NTag, { type: 'default' }, '未知');
+  
+  const type = label === 'positive' ? 'success' : 
+               label === 'negative' ? 'error' : 'warning';
+  const text = label === 'positive' ? '正面' : 
+               label === 'negative' ? '负面' : '中性';
+  return h(NTag, { type }, text);
+}
+
 const columns: DataTableColumns<Article> = [
   { title: 'ID', key: 'id', width: 80 },
   { title: '标题', key: 'title', ellipsis: { tooltip: true } },
-  { title: '来源', key: 'sourceName', width: 120 },
-  { title: '情感倾向', key: 'sentiment', width: 100, render: renderSentiment },
-  { title: '发布时间', key: 'publishTime', width: 180 },
-  { title: '采集时间', key: 'createdAt', width: 180 },
+  { title: '来源', key: 'source_name', width: 120 },
+  { title: '情感倾向', key: 'sentiment_label', width: 100, render: renderSentiment },
+  { 
+    title: '发布时间', 
+    key: 'publish_time', 
+    width: 180,
+    render: (row) => row.publish_time ? new Date(row.publish_time).toLocaleString() : '-'
+  },
+  { 
+    title: '采集时间', 
+    key: 'crawl_time', 
+    width: 180,
+    render: (row) => row.crawl_time ? new Date(row.crawl_time).toLocaleString() : '-'
+  },
   {
     title: '操作',
     key: 'actions',
@@ -89,16 +111,6 @@ const columns: DataTableColumns<Article> = [
     ])
   }
 ];
-
-function renderSentiment(row: Article) {
-  const sentiment = row.sentiment;
-  if (!sentiment) return h('n-tag', { type: 'default' }, '未知');
-  const type = sentiment.label === 'positive' ? 'success' : 
-               sentiment.label === 'negative' ? 'error' : 'warning';
-  const text = sentiment.label === 'positive' ? '正面' : 
-               sentiment.label === 'negative' ? '负面' : '中性';
-  return h('n-tag', { type }, text);
-}
 
 const page = ref(1);
 const pageSize = ref(20);

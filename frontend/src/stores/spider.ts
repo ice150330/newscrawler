@@ -40,7 +40,7 @@ export const useSpiderStore = defineStore('spider', () => {
     const taskId = taskMap.value[name];
     if (taskId) {
       try {
-        await stopSpiderTask(taskId, name);
+        await stopSpiderTask(taskId);
         delete taskMap.value[name];
       } catch (error) {
         console.error('停止爬虫失败:', error);
@@ -63,8 +63,9 @@ export const useSpiderStore = defineStore('spider', () => {
     try {
       const { data } = await fetchStats();
       if (data) {
-        todayArticles.value = data.todayArticles || 0;
-        totalArticles.value = data.totalArticles || 0;
+        // 使用正确的字段名（与后端一致）
+        todayArticles.value = data.today_articles || 0;
+        totalArticles.value = data.total_articles || 0;
       }
     } catch {
       // 静默失败，保持当前值

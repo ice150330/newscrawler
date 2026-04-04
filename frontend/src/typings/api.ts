@@ -24,18 +24,15 @@ export interface ArticleQuery extends PaginationParams {
 export interface ArticleListResponse {
   items: Article[];
   total: number;
+  page: number;
+  size: number;
+  pages: number;
 }
 
-// 情感分析
+// 情感分析 - 简化版，与后端一致
 export interface Sentiment {
   label: string;
   score: number;
-  titleLabel?: string;
-  titleScore?: number;
-  contentLabel?: string;
-  contentScore?: number;
-  overallLabel?: string;
-  overallScore?: number;
 }
 
 // 关键词
@@ -45,50 +42,77 @@ export interface Keyword {
   count?: number;
 }
 
-// 文章
+// 文章 - 字段名与后端一致（使用下划线命名法）
 export interface Article {
   id: number;
   title: string;
-  content: string;
+  content?: string;
   url: string;
-  sourceId: string;
-  sourceName: string;
+  source: string;
+  source_name: string;
   author: string | null;
-  publishTime: string;
-  sentiment: Sentiment | null;
-  keywords: Keyword[];
-  createdAt: string;
+  publish_time: string;
+  crawl_time: string;
+  category?: string;
+  tags?: string;
+  sentiment_label: string | null;
+  sentiment_score: number | null;
 }
 
-// 文章详情
+// 文章详情 - 包含更多字段
 export interface ArticleDetail extends Article {
-  // 与Article相同，可以扩展额外字段
+  summary?: string;
+  description?: string;
+  editor?: string;
+  origin_source?: string;
+  subcategory?: string;
+  keywords_meta?: string;
+  article_type?: string;
+  word_count?: number;
+  read_time?: number;
+  view_count?: number;
+  comment_count?: number;
+  like_count?: number;
+  share_count?: number;
+  thumbnail?: string;
+  images?: string[];
+  sentiment?: {
+    title_score?: number;
+    title_label?: string;
+    content_score?: number;
+    content_label?: string;
+    overall_score?: number;
+    overall_label?: string;
+  };
+  keywords?: Keyword[];
 }
 
-// 统计数据
+// 统计数据 - 与后端一致
 export interface StatsData {
-  todayCount: number;
-  todayArticles?: number;
-  totalArticles: number;
-  sources: number;
+  total_articles: number;
+  today_articles: number;
+  sources: Record<string, number>;
   sentiment: {
     positive: number;
     neutral: number;
     negative: number;
   };
-  sourcesMap?: Record<string, number>;
 }
 
 // 时间序列数据
 export interface TimeSeriesData {
   date: string;
   count: number;
+  positive?: number;
+  negative?: number;
+  neutral?: number;
+  avg_sentiment?: number;
 }
 
 // 爬虫
 export interface Spider {
   name: string;
-  sourceName: string;
+  source_name: string;
   description: string;
   enabled: boolean;
 }
@@ -99,6 +123,7 @@ export interface TaskStatus {
   status: string;
   progress: number;
   message: string;
+  meta?: Record<string, unknown>;
 }
 
 // 话题
@@ -106,7 +131,7 @@ export interface Topic {
   id: number;
   name: string;
   description: string;
-  articleCount: number;
+  article_count: number;
   keywords: Keyword[];
 }
 
@@ -132,4 +157,29 @@ export interface Source {
   name: string;
   description?: string;
   enabled: boolean;
+}
+
+// 系统状态
+export interface SystemStatus {
+  timestamp: string;
+  overall: string;
+  mode?: string;
+  services: {
+    database: { status: string; message: string };
+    celery?: { status: string; message: string; workers?: string[] };
+  };
+}
+
+// 系统信息
+export interface SystemInfo {
+  version: string;
+  database_type: string;
+  statistics: {
+    total_articles: number;
+    analyzed_articles: number;
+    pending_articles: number;
+  };
+  config: {
+    enabled_sources: string[];
+  };
 }

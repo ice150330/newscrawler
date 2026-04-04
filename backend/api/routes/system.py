@@ -113,7 +113,7 @@ async def get_system_info():
         info = {
             "version": "1.0.0",
             "python_version": None,
-            "database_type": Config.DATABASE.DB_TYPE,
+            "database_type": "mysql",
             "statistics": {
                 "total_articles": total_articles,
                 "analyzed_articles": analyzed_articles,

@@ -110,7 +110,7 @@ class KeywordExtractor:
 
         # 尝试从文件加载
         stopwords_path = Config.ANALYSIS.STOPWORDS_PATH
-        if stopwords_path.exists():
+        if stopwords_path and stopwords_path.exists():
             try:
                 with open(stopwords_path, "r", encoding="utf-8") as f:
                     for line in f:

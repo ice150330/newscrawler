@@ -20,6 +20,7 @@ class SpiderRunRequest(BaseModel):
 
     spider: str
     article_count: Optional[int] = 5  # 默认爬取5篇文章
+    delay: Optional[int] = 1  # 请求延迟（秒）
 
 
 class SpiderRunResponse(BaseModel):

@@ -11,7 +11,7 @@ project_root = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, project_root)
 
 import pymysql
-from config.settings import Config
+from config.settings import DatabaseConfig
 
 
 def create_database():
@@ -21,12 +21,11 @@ def create_database():
     print("=" * 50)
 
     # 获取配置
-    db_config = Config.DATABASE
-    host = db_config.MYSQL_HOST
-    port = db_config.MYSQL_PORT
-    user = db_config.MYSQL_USER
-    password = db_config.MYSQL_PASSWORD
-    db_name = db_config.MYSQL_DB
+    host = DatabaseConfig.HOST
+    port = DatabaseConfig.PORT
+    user = DatabaseConfig.USER
+    password = DatabaseConfig.PASSWORD
+    db_name = DatabaseConfig.DB
 
     print(f"[INFO] 连接信息:")
     print(f"  主机: {host}")

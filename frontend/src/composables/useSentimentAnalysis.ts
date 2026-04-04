@@ -30,7 +30,7 @@ export function useSentimentAnalysis(stats: Ref<StatsData>) {
 
   // 舆情热度
   const heatLevel = computed(() => {
-    const count = stats.value.totalArticles
+    const count = stats.value.total_articles
     if (count > 1000) return { label: '极高', level: 3 }
     if (count > 500) return { label: '高', level: 2 }
     if (count > 100) return { label: '中等', level: 1 }
