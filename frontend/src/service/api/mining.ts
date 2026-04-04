@@ -130,3 +130,62 @@ export function fetchArticlesByKeyword(
 export function updateIndices(days: number = 7): Promise<ApiResponse<{ updated_days: number }>> {
   return request.post('/mining/update-indices', null, { params: { days } });
 }
+
+// 作者关系网络
+export interface AuthorNetworkData {
+  nodes: Array<{
+    id: string;
+    name: string;
+    value: number;
+    symbolSize: number;
+  }>;
+  edges: Array<{
+    source: string;
+    target: string;
+    value: number;
+    common_keywords: string[];
+  }>;
+  total_authors: number;
+  connections: number;
+}
+
+export function fetchAuthorNetwork(days: number = 30, minArticles: number = 2): Promise<ApiResponse<AuthorNetworkData>> {
+  return request.get('/mining/author-network', { params: { days, min_articles: minArticles } });
+}
+
+// 阅读模式分析
+export interface ReadingPatternItem {
+  range: string;
+  count: number;
+  avg_views: number;
+  avg_read_time?: number;
+  avg_sentiment?: number;
+}
+
+export interface ReadingPatternsResponse {
+  word_length_analysis: ReadingPatternItem[];
+  read_time_analysis: ReadingPatternItem[];
+}
+
+export function fetchReadingPatterns(days: number = 30): Promise<ApiResponse<ReadingPatternsResponse>> {
+  return request.get('/mining/reading-patterns', { params: { days } });
+}
+
+// 地域情感分析
+export interface GeoSentimentItem {
+  location: string;
+  article_count: number;
+  avg_sentiment: number;
+  positive: number;
+  negative: number;
+  neutral: number;
+  sentiment_distribution: {
+    positive: number;
+    negative: number;
+    neutral: number;
+  };
+}
+
+export function fetchGeoSentiment(days: number = 30): Promise<ApiResponse<GeoSentimentItem[]>> {
+  return request.get('/mining/geo-sentiment', { params: { days } });
+}

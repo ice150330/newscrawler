@@ -619,3 +619,228 @@ async def get_articles_by_keyword(
     ]
     
     return ResponseModel(data=data)
+
+
+@router.get("/mining/author-network", response_model=ResponseModel[Dict])
+async def get_author_network(
+    days: int = Query(30, ge=7, le=365),
+    min_articles: int = Query(2, ge=1, le=10),
+    db: Session = Depends(get_db_session)
+):
+    """
+    获取作者关系网络
+    
+    分析作者之间的合作关系（基于共同关键词）
+    """
+    since = datetime.now() - timedelta(days=days)
+    
+    # 获取活跃作者
+    authors = (
+        db.query(
+            NewsArticle.author,
+            func.count(NewsArticle.id).label('article_count')
+        )
+        .filter(
+            NewsArticle.crawl_time >= since,
+            NewsArticle.is_deleted == False,
+            NewsArticle.author != None,
+            NewsArticle.author != ''
+        )
+        .group_by(NewsArticle.author)
+        .having(func.count(NewsArticle.id) >= min_articles)
+        .all()
+    )
+    
+    author_list = [a.author for a in authors]
+    
+    # 为每个作者获取关键词
+    author_keywords = {}
+    for author in author_list:
+        keywords = (
+            db.query(Keyword.keyword, func.count(Keyword.id).label('count'))
+            .join(NewsArticle)
+            .filter(
+                NewsArticle.author == author,
+                NewsArticle.crawl_time >= since,
+                NewsArticle.is_deleted == False
+            )
+            .group_by(Keyword.keyword)
+            .order_by(func.count(Keyword.id).desc())
+            .limit(10)
+            .all()
+        )
+        author_keywords[author] = {k: c for k, c in keywords}
+    
+    # 构建网络节点和边
+    nodes = []
+    edges = []
+    
+    for author, count in authors:
+        nodes.append({
+            "id": author,
+            "name": author,
+            "value": count,
+            "symbolSize": min(50, 15 + count * 3)
+        })
+    
+    # 计算作者间的相似度（基于共同关键词）
+    for i, author1 in enumerate(author_list):
+        for author2 in author_list[i+1:]:
+            kw1 = set(author_keywords[author1].keys())
+            kw2 = set(author_keywords[author2].keys())
+            common = kw1 & kw2
+            
+            if len(common) >= 2:  # 至少2个共同关键词
+                # 计算Jaccard相似度
+                similarity = len(common) / len(kw1 | kw2)
+                edges.append({
+                    "source": author1,
+                    "target": author2,
+                    "value": round(similarity, 2),
+                    "common_keywords": list(common)[:5]
+                })
+    
+    return ResponseModel(data={
+        "nodes": nodes,
+        "edges": edges,
+        "total_authors": len(nodes),
+        "connections": len(edges)
+    })
+
+
+@router.get("/mining/reading-patterns", response_model=ResponseModel[Dict])
+async def get_reading_patterns(
+    days: int = Query(30, ge=7, le=90),
+    db: Session = Depends(get_db_session)
+):
+    """
+    阅读模式分析
+    
+    分析阅读时间、字数与阅读量的关系
+    """
+    since = datetime.now() - timedelta(days=days)
+    
+    # 按字数分组统计
+    word_ranges = [
+        (0, 500, '短文(<500字)'),
+        (500, 1000, '中等(500-1000字)'),
+        (1000, 2000, '长文(1000-2000字)'),
+        (2000, 999999, '深度(>2000字)')
+    ]
+    
+    result = []
+    for min_w, max_w, label in word_ranges:
+        stats = (
+            db.query(
+                func.count(NewsArticle.id).label('count'),
+                func.avg(NewsArticle.view_count).label('avg_views'),
+                func.avg(NewsArticle.read_time).label('avg_read_time')
+            )
+            .filter(
+                NewsArticle.crawl_time >= since,
+                NewsArticle.is_deleted == False,
+                NewsArticle.word_count >= min_w,
+                NewsArticle.word_count < max_w
+            )
+            .first()
+        )
+        
+        result.append({
+            "range": label,
+            "count": stats[0] or 0,
+            "avg_views": round(float(stats[1] or 0), 0),
+            "avg_read_time": round(float(stats[2] or 0), 1)
+        })
+    
+    # 阅读时间与阅读量的相关性
+    time_groups = [
+        (0, 2, '快速(<2分钟)'),
+        (2, 5, '中等(2-5分钟)'),
+        (5, 10, '深度(5-10分钟)'),
+        (10, 999, '精读(>10分钟)')
+    ]
+    
+    time_result = []
+    for min_t, max_t, label in time_groups:
+        stats = (
+            db.query(
+                func.count(NewsArticle.id).label('count'),
+                func.avg(NewsArticle.view_count).label('avg_views'),
+                func.avg(SentimentAnalysis.overall_sentiment_score).label('avg_sentiment')
+            )
+            .outerjoin(SentimentAnalysis)
+            .filter(
+                NewsArticle.crawl_time >= since,
+                NewsArticle.is_deleted == False,
+                NewsArticle.read_time >= min_t,
+                NewsArticle.read_time < max_t
+            )
+            .first()
+        )
+        
+        time_result.append({
+            "range": label,
+            "count": stats[0] or 0,
+            "avg_views": round(float(stats[1] or 0), 0),
+            "avg_sentiment": round(float(stats[2] or 0.5), 2)
+        })
+    
+    return ResponseModel(data={
+        "word_length_analysis": result,
+        "read_time_analysis": time_result
+    })
+
+
+@router.get("/mining/geo-sentiment", response_model=ResponseModel[List[Dict]])
+async def get_geo_sentiment_analysis(
+    days: int = Query(30, ge=7, le=90),
+    db: Session = Depends(get_db_session)
+):
+    """
+    地域情感分析
+    
+    分析不同地域的情感分布
+    """
+    since = datetime.now() - timedelta(days=days)
+    
+    geo_data = (
+        db.query(
+            NewsArticle.location,
+            func.count(NewsArticle.id).label('count'),
+            func.avg(SentimentAnalysis.overall_sentiment_score).label('avg_sentiment'),
+            func.sum(func.case([(SentimentAnalysis.overall_sentiment_label == 'positive', 1)], else_=0)).label('positive'),
+            func.sum(func.case([(SentimentAnalysis.overall_sentiment_label == 'negative', 1)], else_=0)).label('negative'),
+            func.sum(func.case([(SentimentAnalysis.overall_sentiment_label == 'neutral', 1)], else_=0)).label('neutral')
+        )
+        .outerjoin(SentimentAnalysis)
+        .filter(
+            NewsArticle.crawl_time >= since,
+            NewsArticle.is_deleted == False,
+            NewsArticle.location != None,
+            NewsArticle.location != ''
+        )
+        .group_by(NewsArticle.location)
+        .having(func.count(NewsArticle.id) >= 2)
+        .order_by(func.count(NewsArticle.id).desc())
+        .limit(15)
+        .all()
+    )
+    
+    result = [
+        {
+            "location": item[0],
+            "article_count": item[1],
+            "avg_sentiment": round(float(item[2] or 0.5), 2),
+            "positive": item[3] or 0,
+            "negative": item[4] or 0,
+            "neutral": item[5] or 0,
+            "sentiment_distribution": {
+                "positive": round((item[3] or 0) / item[1] * 100, 1),
+                "negative": round((item[4] or 0) / item[1] * 100, 1),
+                "neutral": round((item[5] or 0) / item[1] * 100, 1)
+            }
+        }
+        for item in geo_data
+    ]
+    
+    return ResponseModel(data=result)
