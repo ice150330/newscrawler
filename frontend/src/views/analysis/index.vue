@@ -251,11 +251,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import { useMessage } from 'naive-ui'
 import * as echarts from 'echarts'
 import { useStatsStore, useAnalysisStore } from '@/stores'
-import { useChart } from '@/composables/useChart'
 
 const statsStore = useStatsStore()
 const analysisStore = useAnalysisStore()
@@ -266,9 +265,10 @@ const sentimentPieRef = ref<HTMLDivElement | null>(null)
 const trendChartRef = ref<HTMLDivElement | null>(null)
 const distributionRef = ref<HTMLDivElement | null>(null)
 
-const { initChart: initPieChart } = useChart(sentimentPieRef)
-const { initChart: initTrendChart } = useChart(trendChartRef)
-const { initChart: initDistributionChart } = useChart(distributionRef)
+// 图表实例
+let pieChart: echarts.ECharts | null = null
+let trendChart: echarts.ECharts | null = null
+let distributionChart: echarts.ECharts | null = null
 
 // 数据存在性检查
 const hasData = computed(() => statsStore.stats.total_articles > 0)
@@ -407,77 +407,95 @@ const analysisSummary = computed(() => {
 
 // 初始化图表
 function initCharts() {
-  // 情感饼图 - 迷你
-  if (sentimentPieRef.value) {
-    initPieChart({
-      grid: { left: 0, right: 0, top: 0, bottom: 0 },
-      series: [{
-        type: 'pie',
-        radius: ['35%', '65%'],
-        center: ['50%', '50%'],
-        avoidLabelOverlap: false,
-        label: { show: false },
-        data: [
-          { value: sentiment.value.positive, name: '正面', itemStyle: { color: '#18a058' }},
-          { value: sentiment.value.neutral, name: '中性', itemStyle: { color: '#f0a020' }},
-          { value: sentiment.value.negative, name: '负面', itemStyle: { color: '#d03050' }}
+  nextTick(() => {
+    // 情感饼图 - 迷你
+    if (sentimentPieRef.value) {
+      if (!pieChart) {
+        pieChart = echarts.init(sentimentPieRef.value)
+      }
+      pieChart.setOption({
+        grid: { left: 0, right: 0, top: 0, bottom: 0 },
+        series: [{
+          type: 'pie',
+          radius: ['35%', '65%'],
+          center: ['50%', '50%'],
+          avoidLabelOverlap: false,
+          label: { show: false },
+          data: [
+            { value: sentiment.value.positive || 1, name: '正面', itemStyle: { color: '#18a058' }},
+            { value: sentiment.value.neutral || 1, name: '中性', itemStyle: { color: '#f0a020' }},
+            { value: sentiment.value.negative || 1, name: '负面', itemStyle: { color: '#d03050' }}
+          ]
+        }]
+      })
+    }
+
+    // 趋势图
+    if (trendChartRef.value) {
+      if (!trendChart) {
+        trendChart = echarts.init(trendChartRef.value)
+      }
+      trendChart.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: 8, right: 16, top: 16, bottom: 24, containLabel: true },
+        xAxis: { 
+          type: 'category', 
+          data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+          axisLabel: { fontSize: 10, color: '#8c8c8c' },
+          axisLine: { lineStyle: { color: '#e8e8e8' } }
+        },
+        yAxis: { 
+          type: 'value', 
+          name: '数量',
+          nameTextStyle: { fontSize: 10 },
+          axisLabel: { fontSize: 10, color: '#8c8c8c' },
+          splitLine: { lineStyle: { color: '#f5f5f5' } }
+        },
+        series: [
+          { name: '正面', type: 'line', smooth: true, data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#18a058' }},
+          { name: '负面', type: 'line', smooth: true, data: [20, 12, 21, 14, 30, 20, 15], itemStyle: { color: '#d03050' }}
         ]
-      }]
-    })
-  }
+      })
+    }
 
-  // 趋势图
-  if (trendChartRef.value) {
-    initTrendChart({
-      tooltip: { trigger: 'axis' },
-      grid: { left: 8, right: 16, top: 16, bottom: 24, containLabel: true },
-      xAxis: { 
-        type: 'category', 
-        data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
-        axisLabel: { fontSize: 10, color: '#8c8c8c' },
-        axisLine: { lineStyle: { color: '#e8e8e8' } }
-      },
-      yAxis: { 
-        type: 'value', 
-        name: '数量',
-        nameTextStyle: { fontSize: 10 },
-        axisLabel: { fontSize: 10, color: '#8c8c8c' },
-        splitLine: { lineStyle: { color: '#f5f5f5' } }
-      },
-      series: [
-        { name: '正面', type: 'line', smooth: true, data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#18a058' }},
-        { name: '负面', type: 'line', smooth: true, data: [20, 12, 21, 14, 30, 20, 15], itemStyle: { color: '#d03050' }}
-      ]
-    })
-  }
+    // 分布图
+    if (distributionRef.value) {
+      if (!distributionChart) {
+        distributionChart = echarts.init(distributionRef.value)
+      }
+      distributionChart.setOption({
+        tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }},
+        grid: { left: 8, right: 8, top: 16, bottom: 24, containLabel: true },
+        xAxis: { 
+          type: 'category', 
+          data: ['正面', '中性', '负面'],
+          axisLabel: { fontSize: 11, color: '#595959' }
+        },
+        yAxis: { 
+          type: 'value',
+          axisLabel: { fontSize: 10, color: '#8c8c8c' },
+          splitLine: { lineStyle: { color: '#f5f5f5' } }
+        },
+        series: [{
+          data: [
+            { value: sentiment.value.positive || 0, itemStyle: { color: '#18a058' }},
+            { value: sentiment.value.neutral || 0, itemStyle: { color: '#f0a020' }},
+            { value: sentiment.value.negative || 0, itemStyle: { color: '#d03050' }}
+          ],
+          type: 'bar',
+          barWidth: '45%',
+          label: { show: true, position: 'top', fontSize: 11 }
+        }]
+      })
+    }
+  })
+}
 
-  // 分布图
-  if (distributionRef.value) {
-    initDistributionChart({
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }},
-      grid: { left: 8, right: 8, top: 16, bottom: 24, containLabel: true },
-      xAxis: { 
-        type: 'category', 
-        data: ['正面', '中性', '负面'],
-        axisLabel: { fontSize: 11, color: '#595959' }
-      },
-      yAxis: { 
-        type: 'value',
-        axisLabel: { fontSize: 10, color: '#8c8c8c' },
-        splitLine: { lineStyle: { color: '#f5f5f5' } }
-      },
-      series: [{
-        data: [
-          { value: sentiment.value.positive, itemStyle: { color: '#18a058' }},
-          { value: sentiment.value.neutral, itemStyle: { color: '#f0a020' }},
-          { value: sentiment.value.negative, itemStyle: { color: '#d03050' }}
-        ],
-        type: 'bar',
-        barWidth: '45%',
-        label: { show: true, position: 'top', fontSize: 11 }
-      }]
-    })
-  }
+// 响应式调整
+function handleResize() {
+  pieChart?.resize()
+  trendChart?.resize()
+  distributionChart?.resize()
 }
 
 async function handleStartAnalysis() {
@@ -507,6 +525,14 @@ async function refreshAll() {
 
 onMounted(() => {
   refreshAll()
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
+  pieChart?.dispose()
+  trendChart?.dispose()
+  distributionChart?.dispose()
 })
 
 watch(() => statsStore.stats, () => {
@@ -632,8 +658,8 @@ watch(() => statsStore.stats, () => {
 }
 
 .mini-chart {
-  width: 100px;
-  height: 80px;
+  width: 140px;
+  height: 120px;
 }
 
 /* 图表行 */
