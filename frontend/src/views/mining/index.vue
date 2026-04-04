@@ -70,58 +70,66 @@
         </div>
       </n-card>
 
-      <!-- 异常事件检测 -->
+      <!-- 异常事件检测 - 图表展示 -->
       <n-card title="⚠️ 异常事件检测" size="small" class="anomaly-card">
         <template #header-extra>
-          <n-tag :type="anomalies.length > 0 ? 'error' : 'success'" size="small">
-            {{ anomalies.length > 0 ? `${anomalies.length} 个异常` : '无异常' }}
-          </n-tag>
+          <n-space>
+            <n-tag v-if="anomalyStats.high > 0" type="error" size="small">
+              {{ anomalyStats.high }} 个严重
+            </n-tag>
+            <n-tag v-if="anomalyStats.medium > 0" type="warning" size="small">
+              {{ anomalyStats.medium }} 个中等
+            </n-tag>
+            <n-tag v-if="anomalyStats.total === 0" type="success" size="small">
+              无异常
+            </n-tag>
+          </n-space>
         </template>
-        <n-scrollbar class="anomaly-scroll">
-          <n-empty v-if="anomalies.length === 0" description="近期数据正常，未检测到异常" class="py-8" />
-          <n-timeline v-else class="anomaly-timeline">
-            <n-timeline-item
-              v-for="anomaly in anomalies"
-              :key="`${anomaly.date}-${anomaly.type}`"
-              :type="anomaly.severity === 'high' ? 'error' : 'warning'"
-            >
-              <n-thing>
-                <template #header>
-                  <div class="flex items-center gap-2">
-                    <n-tag :type="getAnomalyTypeColor(anomaly.type)" size="tiny">
-                      {{ anomaly.type_name }}
-                    </n-tag>
-                    <span class="text-xs text-gray-500">{{ anomaly.date }}</span>
-                    <n-tag v-if="anomaly.severity === 'high'" type="error" size="tiny">严重</n-tag>
-                  </div>
-                </template>
-                <template #description>
-                  <p class="text-sm text-gray-600 mt-1">{{ anomaly.description }}</p>
-                  <n-button 
-                    v-if="anomaly.keyword"
-                    size="tiny" 
-                    type="primary" 
-                    text
-                    class="mt-2"
-                    @click="handleViewKeywordArticles(anomaly.keyword)"
-                  >
-                    查看相关文章
-                  </n-button>
-                  <n-button 
-                    v-else-if="anomaly.type === 'article_spike'"
-                    size="tiny" 
-                    type="primary" 
-                    text
-                    class="mt-2"
-                    @click="handleViewDateArticles(anomaly.date)"
-                  >
-                    查看当日文章
-                  </n-button>
-                </template>
-              </n-thing>
-            </n-timeline-item>
-          </n-timeline>
-        </n-scrollbar>
+        
+        <!-- 异常散点图 -->
+        <div ref="anomalyChartRef" class="chart-anomaly"></div>
+        
+        <!-- 图例说明 -->
+        <div class="anomaly-legend">
+          <n-space size="small" align="center">
+            <span class="text-xs text-gray-500">异常类型:</span>
+            <n-tag size="tiny" color="blue">文章数</n-tag>
+            <n-tag size="tiny" color="purple">情感突变</n-tag>
+            <n-tag size="tiny" color="orange">关键词</n-tag>
+            <n-divider vertical style="margin: 0 4px;" />
+            <span class="text-xs text-gray-500">严重程度:</span>
+            <span class="text-xs"><span class="dot red"></span>严重</span>
+            <span class="text-xs"><span class="dot yellow"></span>中等</span>
+          </n-space>
+        </div>
+        
+        <!-- 选中异常详情 -->
+        <div v-if="selectedAnomaly" class="anomaly-detail">
+          <n-divider style="margin: 8px 0;" />
+          <div class="flex items-center gap-2 mb-2">
+            <n-tag :type="selectedAnomaly.severity === 'high' ? 'error' : 'warning'" size="small">
+              {{ selectedAnomaly.type_name }}
+            </n-tag>
+            <span class="text-xs text-gray-500">{{ selectedAnomaly.date }}</span>
+          </div>
+          <p class="text-sm text-gray-600">{{ selectedAnomaly.description }}</p>
+          <div class="mt-2 flex gap-2">
+            <n-tag size="tiny" color="blue">实际值: {{ selectedAnomaly.value }}</n-tag>
+            <n-tag size="tiny" color="green">期望值: {{ selectedAnomaly.expected }}</n-tag>
+            <n-tag v-if="selectedAnomaly.deviation" size="tiny" color="orange">
+              偏差: {{ selectedAnomaly.deviation > 0 ? '+' : '' }}{{ selectedAnomaly.deviation }}
+            </n-tag>
+          </div>
+          <n-button 
+            v-if="selectedAnomaly.keyword" 
+            size="tiny" 
+            type="primary" 
+            class="mt-2"
+            @click="handleViewKeywordArticles(selectedAnomaly.keyword)"
+          >
+            查看相关文章
+          </n-button>
+        </div>
       </n-card>
     </div>
 
@@ -144,7 +152,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, h } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { useMessage, NTag } from 'naive-ui';
 import * as echarts from 'echarts';
 import { Icon } from '@iconify/vue';
@@ -156,7 +164,8 @@ import {
   updateIndices,
   type SentimentIndex,
   type CooccurrenceData,
-  type AnomalyEvent,
+  type AnomalyScatterData,
+  type AnomalyResponse,
   type RelatedArticle
 } from '@/service/api/mining';
 
@@ -166,16 +175,20 @@ const message = useMessage();
 // 图表引用
 const indicesChartRef = ref<HTMLDivElement | null>(null);
 const networkChartRef = ref<HTMLDivElement | null>(null);
+const anomalyChartRef = ref<HTMLDivElement | null>(null);
 
 // 图表实例
 let indicesChart: echarts.ECharts | null = null;
 let networkChart: echarts.ECharts | null = null;
+let anomalyChart: echarts.ECharts | null = null;
 
 // 数据状态
 const indexDays = ref(7);
 const indicesData = ref<SentimentIndex[]>([]);
 const networkData = ref<CooccurrenceData>({ nodes: [], edges: [], total_keywords: 0, filtered_keywords: 0, total_edges: 0 });
-const anomalies = ref<AnomalyEvent[]>([]);
+const anomalyScatterData = ref<AnomalyScatterData[]>([]);
+const anomalyStats = ref({ total: 0, high: 0, medium: 0, days_analyzed: 0, baseline_days: 0 });
+const selectedAnomaly = ref<AnomalyScatterData | null>(null);
 const showAllEdges = ref(false);
 const refreshing = ref(false);
 
@@ -199,16 +212,6 @@ const articleColumns = [
     return row.crawl_time ? new Date(row.crawl_time).toLocaleString() : '-';
   }}
 ];
-
-// 获取异常类型颜色
-function getAnomalyTypeColor(type: string) {
-  const map: Record<string, any> = {
-    article_spike: 'error',
-    sentiment_shift: 'warning',
-    keyword_burst: 'info'
-  };
-  return map[type] || 'default';
-}
 
 // 初始化舆情指数图表
 function initIndicesChart() {
@@ -395,6 +398,138 @@ function updateNetworkChart() {
   }, true);
 }
 
+// 初始化异常散点图
+function initAnomalyChart() {
+  if (!anomalyChartRef.value) return;
+  
+  anomalyChart = echarts.init(anomalyChartRef.value);
+  updateAnomalyChart();
+
+  // 点击事件
+  anomalyChart.on('click', (params: any) => {
+    if (params.componentType === 'series') {
+      const data = anomalyScatterData.value[params.dataIndex];
+      selectedAnomaly.value = data;
+    }
+  });
+}
+
+// 更新异常散点图
+function updateAnomalyChart() {
+  if (!anomalyChart) return;
+
+  if (!anomalyScatterData.value.length) {
+    anomalyChart.setOption({
+      title: {
+        text: '近期数据正常，未检测到异常',
+        left: 'center',
+        top: 'center',
+        textStyle: { color: '#999', fontSize: 14 }
+      },
+      series: []
+    }, true);
+    return;
+  }
+
+  // 按类型分组数据
+  const articleSpikes = anomalyScatterData.value.filter(d => d.type === 'article_spike' || d.type === 'article_drop');
+  const sentimentShifts = anomalyScatterData.value.filter(d => d.type === 'sentiment_shift');
+  const keywordBursts = anomalyScatterData.value.filter(d => d.type === 'keyword_burst');
+
+  // 生成日期范围
+  const timestamps = anomalyScatterData.value.map(d => d.timestamp);
+  const minTime = Math.min(...timestamps);
+  const maxTime = Math.max(...timestamps);
+
+  anomalyChart.setOption({
+    title: { show: false },
+    tooltip: {
+      trigger: 'item',
+      formatter: (params: any) => {
+        const data = params.data as AnomalyScatterData;
+        return `<div style="font-weight:bold">${data.date}</div>
+                <div style="color:${params.color};margin:4px 0">${data.type_name}</div>
+                <div style="font-size:12px">${data.description}</div>
+                <div style="font-size:11px;color:#999;margin-top:4px">点击查看详情</div>`;
+      }
+    },
+    grid: {
+      left: 8,
+      right: 8,
+      top: 16,
+      bottom: 8,
+      containLabel: true
+    },
+    xAxis: {
+      type: 'time',
+      min: minTime - 86400000,  // 前后各留一天
+      max: maxTime + 86400000,
+      axisLabel: { 
+        fontSize: 10, 
+        color: '#8c8c8c',
+        formatter: '{MM}-{dd}'
+      },
+      axisLine: { lineStyle: { color: '#e8e8e8' } },
+      splitLine: { show: false }
+    },
+    yAxis: {
+      type: 'category',
+      data: ['关键词突现', '情感突变', '文章数异常'],
+      axisLabel: { fontSize: 11, color: '#666' },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } }
+    },
+    series: [
+      // 文章数异常
+      {
+        name: '文章数异常',
+        type: 'scatter',
+        data: articleSpikes.map(d => ({
+          value: [d.timestamp, '文章数异常'],
+          ...d
+        })),
+        symbolSize: (data: any) => data.symbolSize,
+        itemStyle: {
+          color: (params: any) => {
+            return params.data.severity === 'high' ? '#f5222d' : '#ff7875';
+          }
+        }
+      },
+      // 情感突变
+      {
+        name: '情感突变',
+        type: 'scatter',
+        data: sentimentShifts.map(d => ({
+          value: [d.timestamp, '情感突变'],
+          ...d
+        })),
+        symbolSize: (data: any) => data.symbolSize,
+        itemStyle: {
+          color: (params: any) => {
+            return params.data.severity === 'high' ? '#722ed1' : '#b37feb';
+          }
+        }
+      },
+      // 关键词突现
+      {
+        name: '关键词突现',
+        type: 'scatter',
+        data: keywordBursts.map(d => ({
+          value: [d.timestamp, '关键词突现'],
+          ...d
+        })),
+        symbolSize: (data: any) => data.symbolSize,
+        itemStyle: {
+          color: (params: any) => {
+            return params.data.severity === 'high' ? '#fa8c16' : '#ffc53d';
+          }
+        }
+      }
+    ]
+  }, true);
+}
+
 // 加载所有数据
 async function loadAllData() {
   refreshing.value = true;
@@ -440,7 +575,11 @@ async function loadAnomalies() {
   try {
     const res = await fetchAnomalies(indexDays.value);
     if (res.data) {
-      anomalies.value = res.data;
+      const data = res.data as AnomalyResponse;
+      anomalyScatterData.value = data.scatter_data;
+      anomalyStats.value = data.stats;
+      selectedAnomaly.value = null;
+      updateAnomalyChart();
     }
   } catch (error) {
     console.error('加载异常事件失败:', error);
@@ -491,19 +630,17 @@ async function handleViewKeywordArticles(keyword: string) {
   }
 }
 
-function handleViewDateArticles(date: string) {
-  message.info(`查看 ${date} 的文章列表功能待实现`);
-}
-
 // 响应式处理
 function handleResize() {
   indicesChart?.resize();
   networkChart?.resize();
+  anomalyChart?.resize();
 }
 
 onMounted(() => {
   initIndicesChart();
   initNetworkChart();
+  initAnomalyChart();
   loadAllData();
   window.addEventListener('resize', handleResize);
 });
@@ -512,6 +649,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
   indicesChart?.dispose();
   networkChart?.dispose();
+  anomalyChart?.dispose();
 });
 </script>
 
@@ -585,11 +723,37 @@ onUnmounted(() => {
   padding: 12px;
 }
 
-.anomaly-scroll {
-  height: 380px;
+.chart-anomaly {
+  height: 260px;
 }
 
-.anomaly-timeline {
+.anomaly-legend {
+  margin-top: 8px;
   padding: 8px;
+  background: #f8f8f8;
+  border-radius: 4px;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+.dot.red {
+  background: #f5222d;
+}
+
+.dot.yellow {
+  background: #faad14;
+}
+
+.anomaly-detail {
+  padding: 8px;
+  background: #f8f8f8;
+  border-radius: 8px;
+  margin-top: 8px;
 }
 </style>

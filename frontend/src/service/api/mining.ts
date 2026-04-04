@@ -45,16 +45,44 @@ export interface CooccurrenceData {
   total_edges: number;
 }
 
-// 异常事件
-export interface AnomalyEvent {
+// 异常事件散点图数据
+export interface AnomalyScatterData {
   date: string;
-  type: 'article_spike' | 'sentiment_shift' | 'keyword_burst';
+  timestamp: number;
+  type: 'article_spike' | 'article_drop' | 'sentiment_shift' | 'keyword_burst';
   type_name: string;
   severity: 'high' | 'medium' | 'low';
-  description: string;
+  severity_score: number;
   value: number;
   expected: number;
+  deviation: number;
+  description: string;
+  y_axis: number;  // 用于图表分层: 1=文章数, 2=情感, 3=关键词
+  symbolSize: number;
   keyword?: string;
+}
+
+// 异常事件时间线数据
+export interface AnomalyTimelineData {
+  date: string;
+  timestamp: number;
+  anomaly_score: number;
+  types: string[];
+  article_count: number;
+  sentiment_score: number;
+}
+
+// 异常检测响应
+export interface AnomalyResponse {
+  scatter_data: AnomalyScatterData[];
+  timeline_data: AnomalyTimelineData[];
+  stats: {
+    total: number;
+    high: number;
+    medium: number;
+    days_analyzed: number;
+    baseline_days: number;
+  };
 }
 
 // 相关文章
@@ -83,7 +111,7 @@ export function fetchKeywordCooccurrence(
 }
 
 // 获取异常事件
-export function fetchAnomalies(days: number = 7): Promise<ApiResponse<AnomalyEvent[]>> {
+export function fetchAnomalies(days: number = 7): Promise<ApiResponse<AnomalyResponse>> {
   return request.get('/mining/anomalies', { params: { days } });
 }
 

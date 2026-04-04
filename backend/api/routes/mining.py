@@ -246,23 +246,26 @@ async def get_keyword_cooccurrence(
     })
 
 
-@router.get("/mining/anomalies", response_model=ResponseModel[List[Dict]])
+@router.get("/mining/anomalies", response_model=ResponseModel[Dict])
 async def detect_anomalies(
     days: int = Query(7, ge=1, le=30),
     db: Session = Depends(get_db_session)
 ):
     """
-    异常事件检测
+    异常事件检测 - 图表优化版
     
-    检测规则:
-    1. 文章数突增: 当日文章数 > 近7日均值 + 2倍标准差
-    2. 情感极性突变: 正面率单日变化 > 30%
-    3. 关键词突现: 某词当日频次较前7天均值增长 > 500%
+    检测规则优化:
+    1. 文章数异常: 使用IQR(四分位距)方法，更稳健
+    2. 情感突变: 使用Z-score检测，考虑波动率
+    3. 关键词突现: 使用TF-IDF思想，考虑全局稀有度
+    
+    返回:
+    - scatter_data: 散点图数据，适合可视化展示
+    - timeline_data: 时间线数据，用于详情列表
+    - stats: 统计概览
     """
     end_date = datetime.now()
     start_date = end_date - timedelta(days=days + 7)  # 多取7天作为基准
-    
-    anomalies = []
     
     # 获取每日统计数据
     daily_stats = []
@@ -273,16 +276,15 @@ async def detect_anomalies(
         day_end = day_start + timedelta(days=1)
         
         # 统计当日文章
-        articles = (
+        article_count = (
             db.query(NewsArticle.id)
             .filter(
                 NewsArticle.crawl_time >= day_start,
                 NewsArticle.crawl_time < day_end,
                 NewsArticle.is_deleted == False
             )
-            .all()
+            .count()
         )
-        article_count = len(articles)
         
         # 统计当日情感
         sentiment_stats = (
@@ -297,106 +299,231 @@ async def detect_anomalies(
         )
         
         pos_count = sum(1 for s in sentiment_stats if s.overall_sentiment_label == 'positive')
+        neg_count = sum(1 for s in sentiment_stats if s.overall_sentiment_label == 'negative')
         total_sentiment = len(sentiment_stats)
-        pos_ratio = pos_count / total_sentiment if total_sentiment > 0 else 0
+        pos_ratio = pos_count / total_sentiment if total_sentiment > 0 else 0.5
+        neg_ratio = neg_count / total_sentiment if total_sentiment > 0 else 0.5
         
-        # 统计当日关键词
-        keywords = (
-            db.query(Keyword.keyword)
+        # 统计当日关键词（Top 20）
+        top_keywords = (
+            db.query(Keyword.keyword, func.count(Keyword.id).label("count"))
             .join(NewsArticle)
             .filter(
                 NewsArticle.crawl_time >= day_start,
                 NewsArticle.crawl_time < day_end,
                 NewsArticle.is_deleted == False
             )
+            .group_by(Keyword.keyword)
+            .order_by(func.count(Keyword.id).desc())
+            .limit(20)
             .all()
         )
-        keyword_counts = defaultdict(int)
-        for k in keywords:
-            keyword_counts[k.keyword] += 1
+        keyword_counts = {kw: count for kw, count in top_keywords}
         
         daily_stats.append({
             "date": current.strftime("%Y-%m-%d"),
+            "timestamp": int(current.timestamp() * 1000),  # 用于图表的毫秒时间戳
             "article_count": article_count,
             "positive_ratio": pos_ratio,
-            "keyword_counts": dict(keyword_counts)
+            "negative_ratio": neg_ratio,
+            "sentiment_score": pos_ratio - neg_ratio,  # -1 到 1，正值乐观
+            "keyword_counts": keyword_counts
         })
         
         current += timedelta(days=1)
     
-    # 只分析最近days天的异常
+    # 分析窗口
     recent_stats = daily_stats[-days:]
-    baseline_stats = daily_stats[:-days] if len(daily_stats) > days else daily_stats
+    baseline_stats = daily_stats[:-days] if len(daily_stats) > days else daily_stats[:-1]  # 至少留1天
     
     if len(baseline_stats) < 3:
-        # 数据不足，跳过异常检测
-        return ResponseModel(data=[])
+        return ResponseModel(data={
+            "scatter_data": [],
+            "timeline_data": [],
+            "stats": {"total": 0, "high": 0, "medium": 0}
+        })
     
-    # 计算基准统计量
-    baseline_article_counts = [s["article_count"] for s in baseline_stats]
-    baseline_mean = sum(baseline_article_counts) / len(baseline_article_counts)
-    baseline_std = math.sqrt(sum((x - baseline_mean) ** 2 for x in baseline_article_counts) / len(baseline_article_counts))
+    # 计算基准统计量（使用IQR方法更稳健）
+    baseline_counts = sorted([s["article_count"] for s in baseline_stats])
+    n = len(baseline_counts)
+    q1 = baseline_counts[n // 4] if n >= 4 else baseline_counts[0]
+    q3 = baseline_counts[3 * n // 4] if n >= 4 else baseline_counts[-1]
+    iqr = q3 - q1
+    count_median = baseline_counts[n // 2]
     
-    # 关键词基准频率
-    baseline_keywords = defaultdict(list)
+    # 计算情感波动率基准
+    sentiment_changes = []
+    for i in range(1, len(baseline_stats)):
+        change = abs(baseline_stats[i]["sentiment_score"] - baseline_stats[i-1]["sentiment_score"])
+        sentiment_changes.append(change)
+    avg_sentiment_volatility = sum(sentiment_changes) / len(sentiment_changes) if sentiment_changes else 0.1
+    
+    # 关键词全局统计（用于突现检测）
+    global_keyword_total = defaultdict(int)
     for s in baseline_stats:
         for kw, count in s["keyword_counts"].items():
-            baseline_keywords[kw].append(count)
+            global_keyword_total[kw] += count
     
-    baseline_keyword_avg = {kw: sum(counts) / len(counts) for kw, counts in baseline_keywords.items()}
+    total_keyword_occurrences = sum(global_keyword_total.values())
     
-    # 检测每一天的异常
+    # 异常检测
+    scatter_data = []  # 散点图数据
+    timeline_data = []  # 时间线数据
+    
     for i, stat in enumerate(recent_stats):
         date_str = stat["date"]
+        has_anomaly = False
+        anomaly_score = 0
+        anomaly_types = []
         
-        # 规则1: 文章数突增
-        if baseline_std > 0 and stat["article_count"] > baseline_mean + 2 * baseline_std:
-            anomalies.append({
+        # 规则1: 文章数异常（使用IQR方法）
+        count_upper = q3 + 1.5 * iqr
+        count_lower = max(0, q1 - 1.5 * iqr)
+        
+        if stat["article_count"] > count_upper:
+            severity = "high" if stat["article_count"] > q3 + 3 * iqr else "medium"
+            deviation = (stat["article_count"] - count_median) / (iqr + 1)
+            anomaly_score += min(100, deviation * 20)
+            anomaly_types.append("article_spike")
+            has_anomaly = True
+            
+            scatter_data.append({
                 "date": date_str,
+                "timestamp": stat["timestamp"],
                 "type": "article_spike",
                 "type_name": "文章数突增",
-                "severity": "high" if stat["article_count"] > baseline_mean + 3 * baseline_std else "medium",
-                "description": f"当日文章数 {stat['article_count']} 篇，较近期均值 {baseline_mean:.0f} 篇增长 {((stat['article_count'] - baseline_mean) / baseline_mean * 100):.0f}%",
+                "severity": severity,
+                "severity_score": 3 if severity == "high" else 2,
                 "value": stat["article_count"],
-                "expected": round(baseline_mean, 1)
+                "expected": count_median,
+                "deviation": round((stat["article_count"] - count_median) / max(count_median, 1), 2),
+                "description": f"文章数 {stat['article_count']} 篇，超过正常范围上限 {count_upper:.0f} 篇",
+                "y_axis": 1,  # 用于图表分层显示
+                "symbolSize": min(30, 10 + stat["article_count"] * 0.5)
+            })
+        elif stat["article_count"] < count_lower and count_lower > 0:
+            # 文章数骤降也是异常
+            severity = "medium"
+            anomaly_score += 15
+            anomaly_types.append("article_drop")
+            has_anomaly = True
+            
+            scatter_data.append({
+                "date": date_str,
+                "timestamp": stat["timestamp"],
+                "type": "article_drop",
+                "type_name": "文章数骤降",
+                "severity": severity,
+                "severity_score": 2,
+                "value": stat["article_count"],
+                "expected": count_median,
+                "deviation": round((count_median - stat["article_count"]) / max(count_median, 1), 2),
+                "description": f"文章数 {stat['article_count']} 篇，低于正常范围下限 {count_lower:.0f} 篇",
+                "y_axis": 1,
+                "symbolSize": 15
             })
         
-        # 规则2: 情感极性突变（与前一日对比）
+        # 规则2: 情感突变（使用Z-score思想）
         if i > 0:
-            prev_ratio = recent_stats[i-1]["positive_ratio"]
-            curr_ratio = stat["positive_ratio"]
-            if prev_ratio > 0 and abs(curr_ratio - prev_ratio) > 0.3:
-                change_type = "下降" if curr_ratio < prev_ratio else "上升"
-                anomalies.append({
+            prev_sentiment = recent_stats[i-1]["sentiment_score"]
+            curr_sentiment = stat["sentiment_score"]
+            sentiment_change = abs(curr_sentiment - prev_sentiment)
+            
+            # 如果变化超过平均波动率的2倍，认为是异常
+            if sentiment_change > avg_sentiment_volatility * 2 and sentiment_change > 0.15:
+                severity = "high" if sentiment_change > avg_sentiment_volatility * 4 else "medium"
+                change_direction = "转乐观" if curr_sentiment > prev_sentiment else "转悲观"
+                
+                anomaly_score += min(100, sentiment_change * 100)
+                anomaly_types.append("sentiment_shift")
+                has_anomaly = True
+                
+                scatter_data.append({
                     "date": date_str,
+                    "timestamp": stat["timestamp"],
                     "type": "sentiment_shift",
-                    "type_name": "情感突变",
-                    "severity": "high",
-                    "description": f"正面情感占比{change_type} {abs(curr_ratio - prev_ratio) * 100:.0f}%，从前一日的 {prev_ratio * 100:.0f}% 变为 {curr_ratio * 100:.0f}%",
-                    "value": round(curr_ratio, 2),
-                    "expected": round(prev_ratio, 2)
+                    "type_name": f"情感突变({change_direction})",
+                    "severity": severity,
+                    "severity_score": 3 if severity == "high" else 2,
+                    "value": round(curr_sentiment, 2),
+                    "expected": round(prev_sentiment, 2),
+                    "deviation": round(sentiment_change, 2),
+                    "description": f"情感得分从 {prev_sentiment:+.2f} 变为 {curr_sentiment:+.2f}，{change_direction}",
+                    "y_axis": 2,
+                    "symbolSize": min(30, 15 + sentiment_change * 30)
                 })
         
-        # 规则3: 关键词突现
+        # 规则3: 关键词突现（使用TF-IDF思想）
         for kw, count in stat["keyword_counts"].items():
-            baseline_avg = baseline_keyword_avg.get(kw, 0.1)  # 避免除0
-            if baseline_avg > 0 and count > baseline_avg * 6:  # 增长500%
-                anomalies.append({
-                    "date": date_str,
-                    "type": "keyword_burst",
-                    "type_name": "关键词突现",
-                    "severity": "medium",
-                    "description": f"关键词「{kw}」当日出现 {count} 次，较近期均值增长 {((count - baseline_avg) / baseline_avg * 100):.0f}%",
-                    "value": count,
-                    "expected": round(baseline_avg, 1),
-                    "keyword": kw
-                })
+            # 全局频率
+            global_count = global_keyword_total.get(kw, 0)
+            if global_count == 0:
+                continue
+                
+            # 全局占比（IDF思想：越稀有越重要）
+            global_ratio = global_count / total_keyword_occurrences if total_keyword_occurrences > 0 else 0.01
+            
+            # 突现检测：当日频次显著高于历史平均
+            # 使用泊松分布思想，如果出现次数远大于期望，则为异常
+            expected_daily = global_count / len(baseline_stats) if baseline_stats else 1
+            
+            if count > expected_daily * 3 and count >= 3:  # 至少出现3次且是日常的3倍
+                # 计算突现强度
+                burst_strength = count / (expected_daily + 0.1)
+                
+                # 只报告显著的突现
+                if burst_strength > 2:
+                    severity = "high" if burst_strength > 5 else "medium"
+                    
+                    anomaly_score += min(50, burst_strength * 5)
+                    has_anomaly = True
+                    
+                    scatter_data.append({
+                        "date": date_str,
+                        "timestamp": stat["timestamp"],
+                        "type": "keyword_burst",
+                        "type_name": f"关键词突现: {kw}",
+                        "severity": severity,
+                        "severity_score": 3 if severity == "high" else 2,
+                        "value": count,
+                        "expected": round(expected_daily, 1),
+                        "deviation": round(burst_strength, 1),
+                        "description": f"「{kw}」出现 {count} 次，是日常的 {burst_strength:.1f} 倍",
+                        "y_axis": 3,
+                        "symbolSize": min(25, 10 + burst_strength * 2),
+                        "keyword": kw
+                    })
+        
+        # 汇总时间线数据（每天一条，包含所有异常类型）
+        if has_anomaly:
+            timeline_data.append({
+                "date": date_str,
+                "timestamp": stat["timestamp"],
+                "anomaly_score": round(anomaly_score, 1),
+                "types": anomaly_types,
+                "article_count": stat["article_count"],
+                "sentiment_score": round(stat["sentiment_score"], 2)
+            })
     
-    # 按严重程度和时间排序
-    severity_order = {"high": 0, "medium": 1, "low": 2}
-    anomalies.sort(key=lambda x: (severity_order.get(x["severity"], 3), x["date"]), reverse=True)
+    # 按时间排序
+    scatter_data.sort(key=lambda x: x["timestamp"])
+    timeline_data.sort(key=lambda x: x["timestamp"], reverse=True)
     
-    return ResponseModel(data=anomalies)
+    # 统计
+    high_count = sum(1 for s in scatter_data if s["severity"] == "high")
+    medium_count = sum(1 for s in scatter_data if s["severity"] == "medium")
+    
+    return ResponseModel(data={
+        "scatter_data": scatter_data,
+        "timeline_data": timeline_data,
+        "stats": {
+            "total": len(scatter_data),
+            "high": high_count,
+            "medium": medium_count,
+            "days_analyzed": days,
+            "baseline_days": len(baseline_stats)
+        }
+    })
 
 
 @router.post("/mining/update-indices", response_model=ResponseModel)
