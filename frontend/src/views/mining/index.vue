@@ -338,14 +338,17 @@ function initNetworkChart() {
 
 // 更新共现网络图
 function updateNetworkChart() {
-  if (!networkChart || !networkData.value.nodes.length) {
-    networkChart?.setOption({
+  if (!networkChart) return;
+  
+  if (!networkData.value.nodes.length) {
+    networkChart.setOption({
       title: {
-        text: '数据不足，无法生成共现网络',
+        text: '数据不足\n无法生成共现网络',
         left: 'center',
         top: 'center',
         textStyle: { color: '#999', fontSize: 14 }
       },
+      tooltip: { show: false },
       series: []
     }, true);
     return;
@@ -418,28 +421,64 @@ function initAnomalyChart() {
 function updateAnomalyChart() {
   if (!anomalyChart) return;
 
+  // 计算日期范围（用于X轴）
+  const now = Date.now();
+  const daysMs = indexDays.value * 86400000;
+  const minTime = now - daysMs;
+  const maxTime = now + 86400000;
+
   if (!anomalyScatterData.value.length) {
+    // 无数据时显示空状态，但保留坐标轴
     anomalyChart.setOption({
       title: {
-        text: '近期数据正常，未检测到异常',
+        text: '近期数据正常\n未检测到异常',
         left: 'center',
         top: 'center',
-        textStyle: { color: '#999', fontSize: 14 }
+        textStyle: { color: '#52c41a', fontSize: 16, fontWeight: 'normal' }
+      },
+      tooltip: { show: false },
+      grid: {
+        left: 8,
+        right: 8,
+        top: 16,
+        bottom: 8,
+        containLabel: true
+      },
+      xAxis: {
+        type: 'time',
+        min: minTime,
+        max: maxTime,
+        axisLabel: { 
+          fontSize: 10, 
+          color: '#8c8c8c',
+          formatter: '{MM}-{dd}'
+        },
+        axisLine: { lineStyle: { color: '#e8e8e8' } },
+        splitLine: { show: false }
+      },
+      yAxis: {
+        type: 'category',
+        data: ['关键词突现', '情感突变', '文章数异常'],
+        axisLabel: { fontSize: 11, color: '#666' },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } }
       },
       series: []
     }, true);
     return;
   }
 
+  // 有数据时的正常显示
+  const timestamps = anomalyScatterData.value.map(d => d.timestamp);
+  const dataMinTime = Math.min(...timestamps);
+  const dataMaxTime = Math.max(...timestamps);
+  const padding = (dataMaxTime - dataMinTime) * 0.1 || 86400000;
+
   // 按类型分组数据
   const articleSpikes = anomalyScatterData.value.filter(d => d.type === 'article_spike' || d.type === 'article_drop');
   const sentimentShifts = anomalyScatterData.value.filter(d => d.type === 'sentiment_shift');
   const keywordBursts = anomalyScatterData.value.filter(d => d.type === 'keyword_burst');
-
-  // 生成日期范围
-  const timestamps = anomalyScatterData.value.map(d => d.timestamp);
-  const minTime = Math.min(...timestamps);
-  const maxTime = Math.max(...timestamps);
 
   anomalyChart.setOption({
     title: { show: false },
@@ -462,8 +501,8 @@ function updateAnomalyChart() {
     },
     xAxis: {
       type: 'time',
-      min: minTime - 86400000,  // 前后各留一天
-      max: maxTime + 86400000,
+      min: Math.min(dataMinTime - padding, minTime),
+      max: Math.max(dataMaxTime + padding, maxTime),
       axisLabel: { 
         fontSize: 10, 
         color: '#8c8c8c',
@@ -685,8 +724,9 @@ onUnmounted(() => {
 
 .split-layout {
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
+  align-items: stretch;
 }
 
 @media (max-width: 1024px) {
@@ -695,16 +735,25 @@ onUnmounted(() => {
   }
 }
 
-.network-card {
-  min-height: 450px;
+.network-card,
+.anomaly-card {
+  min-height: 500px;
+  display: flex;
+  flex-direction: column;
 }
 
-.network-card :deep(.n-card__content) {
+.network-card :deep(.n-card__content),
+.anomaly-card :deep(.n-card__content) {
   padding: 12px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
-.chart-network {
-  height: 380px;
+.chart-network,
+.chart-anomaly {
+  flex: 1;
+  min-height: 350px;
 }
 
 .network-legend {
@@ -713,18 +762,7 @@ onUnmounted(() => {
   border-top: 1px solid #f0f0f0;
   display: flex;
   justify-content: center;
-}
-
-.anomaly-card {
-  min-height: 450px;
-}
-
-.anomaly-card :deep(.n-card__content) {
-  padding: 12px;
-}
-
-.chart-anomaly {
-  height: 260px;
+  flex-shrink: 0;
 }
 
 .anomaly-legend {
