@@ -145,6 +145,15 @@ export interface SentimentData {
 // 趋势数据
 export type TrendData = TimeSeriesData;
 
+// 情感趋势数据
+export interface SentimentTrend {
+  date: string;
+  positive: number;
+  negative: number;
+  neutral: number;
+  avg_sentiment: number;
+}
+
 // 数据源分布
 export interface SourceData {
   name: string;

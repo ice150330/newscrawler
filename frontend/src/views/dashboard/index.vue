@@ -41,9 +41,9 @@
       />
     </div>
 
-    <!-- 图表区域 - 第一行：趋势 + 情感分布 -->
+    <!-- 图表区域 - 第一行：趋势 + 情感雷达图 -->
     <div class="chart-row">
-      <!-- 7日采集趋势 - 占据更多空间 -->
+      <!-- 采集趋势 - 占据更多空间 -->
       <div class="chart-col-main">
         <n-card title="采集趋势" size="small" class="chart-card">
           <template #header-extra>
@@ -57,15 +57,15 @@
         </n-card>
       </div>
       
-      <!-- 情感分布 - 紧凑玫瑰图 -->
+      <!-- 情感雷达图 -->
       <div class="chart-col-side">
-        <n-card title="情感分布" size="small" class="chart-card">
+        <n-card title="情感多维分析" size="small" class="chart-card">
           <template #header-extra>
             <n-tag :type="dominantSentiment === 'positive' ? 'success' : dominantSentiment === 'negative' ? 'error' : 'warning'" size="small">
               {{ dominantSentimentText }}
             </n-tag>
           </template>
-          <div ref="sentimentChartRef" class="chart-small" />
+          <div ref="sentimentRadarRef" class="chart-small" />
         </n-card>
       </div>
     </div>
@@ -139,11 +139,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, nextTick } from 'vue';
+import { ref, onMounted, computed, nextTick, onUnmounted } from 'vue';
 import * as echarts from 'echarts';
 import { useStatsStore } from '@/stores';
 import StatCard from './components/stat-card.vue';
-import type { TimeSeriesData, Keyword } from '@/typings/api';
+import type { Keyword } from '@/typings/api';
 
 const statsStore = useStatsStore();
 
@@ -152,20 +152,20 @@ const trendDays = ref(7);
 
 // 图表引用
 const trendChartRef = ref<HTMLDivElement | null>(null);
-const sentimentChartRef = ref<HTMLDivElement | null>(null);
+const sentimentRadarRef = ref<HTMLDivElement | null>(null);
 const sourceChartRef = ref<HTMLDivElement | null>(null);
 const keywordChartRef = ref<HTMLDivElement | null>(null);
 const sentimentTrendRef = ref<HTMLDivElement | null>(null);
 
 // 图表实例
 let trendChart: echarts.ECharts | null = null;
-let sentimentChart: echarts.ECharts | null = null;
+let sentimentRadarChart: echarts.ECharts | null = null;
 let sourceChart: echarts.ECharts | null = null;
 let keywordChart: echarts.ECharts | null = null;
 let sentimentTrendChart: echarts.ECharts | null = null;
 
 // 趋势数据
-const trendData = ref<TimeSeriesData[]>([]);
+const trendData = ref<{ date: string; count: number }[]>([]);
 const yesterdayStats = ref({ today_articles: 0, total_articles: 0 });
 
 // 计算属性
@@ -207,21 +207,16 @@ const totalGrowthRate = computed(() => {
   return ((recent - previous) / previous) * 100;
 });
 
-// 初始化趋势图 - 面积图
+// 初始化采集趋势图
 function initTrendChart() {
   if (!trendChartRef.value) return;
   
-  // 如果没有数据，使用模拟数据
   let dates: string[] = [];
   let values: number[] = [];
   
   if (trendData.value.length > 0) {
     dates = trendData.value.map(d => d.date.slice(5));
     values = trendData.value.map(d => d.count);
-  } else {
-    // 模拟数据
-    dates = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07'];
-    values = [12, 18, 15, 22, 28, 35, 30];
   }
   
   if (!trendChart) {
@@ -266,50 +261,78 @@ function initTrendChart() {
   });
 }
 
-// 情感分布图 - 紧凑玫瑰图
-function initSentimentChart() {
-  if (!sentimentChartRef.value) return;
+// 情感雷达图 - 基于真实数据
+function initSentimentRadarChart() {
+  if (!sentimentRadarRef.value) return;
   
   const s = statsStore.stats.sentiment;
-  const data = [
-    { value: s.positive || 0, name: '正面', itemStyle: { color: '#52c41a' } },
-    { value: s.neutral || 0, name: '中性', itemStyle: { color: '#faad14' } },
-    { value: s.negative || 0, name: '负面', itemStyle: { color: '#f5222d' } }
-  ].filter(d => d.value > 0);
+  const total = (s.positive || 0) + (s.neutral || 0) + (s.negative || 0);
   
-  // 如果没有数据，使用模拟数据
-  if (data.length === 0) {
-    data.push(
-      { value: 45, name: '正面', itemStyle: { color: '#52c41a' } },
-      { value: 30, name: '中性', itemStyle: { color: '#faad14' } },
-      { value: 15, name: '负面', itemStyle: { color: '#f5222d' } }
-    );
+  // 计算各项指标（基于真实数据）
+  const positiveRatio = total > 0 ? Math.round((s.positive / total) * 100) : 0;
+  const neutralRatio = total > 0 ? Math.round((s.neutral / total) * 100) : 0;
+  const negativeRatio = total > 0 ? Math.round((s.negative / total) * 100) : 0;
+  
+  // 计算活跃度（基于今日数据与总数据的比例）
+  const todayRatio = statsStore.stats.total_articles > 0 
+    ? Math.round((statsStore.stats.today_articles / statsStore.stats.total_articles) * 1000) 
+    : 0;
+  
+  // 计算多样性（基于数据源数量）
+  const sourceCount = Object.keys(statsStore.stats.sources).length;
+  const diversityScore = Math.min(sourceCount * 20, 100);
+  
+  if (!sentimentRadarChart) {
+    sentimentRadarChart = echarts.init(sentimentRadarRef.value);
   }
   
-  if (!sentimentChart) {
-    sentimentChart = echarts.init(sentimentChartRef.value);
-  }
-  
-  sentimentChart.setOption({
-    tooltip: { 
+  sentimentRadarChart.setOption({
+    tooltip: {
       trigger: 'item',
-      formatter: '{b}: {c} ({d}%)'
+      formatter: (params: any) => {
+        const indicators = ['正面占比', '中性占比', '负面占比', '活跃度', '多样性'];
+        return params.value.map((v: number, i: number) => `${indicators[i]}: ${v}%`).join('<br>');
+      }
     },
-    legend: { 
-      bottom: 0,
-      itemWidth: 10,
-      itemHeight: 10,
-      textStyle: { fontSize: 11 },
-      data: ['正面', '中性', '负面']
+    radar: {
+      indicator: [
+        { name: '正面', max: 100 },
+        { name: '中性', max: 100 },
+        { name: '负面', max: 100 },
+        { name: '活跃', max: 100 },
+        { name: '多样', max: 100 }
+      ],
+      center: ['50%', '55%'],
+      radius: '65%',
+      axisName: {
+        color: '#666',
+        fontSize: 11
+      },
+      splitArea: {
+        areaStyle: {
+          color: ['rgba(24, 144, 255, 0.02)', 'rgba(24, 144, 255, 0.05)']
+        }
+      }
     },
     series: [{
-      type: 'pie',
-      radius: ['25%', '65%'],
-      center: ['50%', '42%'],
-      roseType: 'radius',
-      itemStyle: { borderRadius: 4 },
-      label: { show: true, fontSize: 11, formatter: '{b}\n{c}' },
-      data
+      type: 'radar',
+      data: [{
+        value: [positiveRatio, neutralRatio, negativeRatio, todayRatio, diversityScore],
+        name: '情感分布',
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(82, 196, 26, 0.4)' },
+            { offset: 1, color: 'rgba(24, 144, 255, 0.2)' }
+          ])
+        },
+        lineStyle: {
+          color: '#52c41a',
+          width: 2
+        },
+        itemStyle: {
+          color: '#52c41a'
+        }
+      }]
     }]
   });
 }
@@ -328,18 +351,6 @@ function initKeywordChart() {
         color: `hsl(${Math.random() * 360}, 65%, 45%)`
       }
     }));
-  } else {
-    // 模拟数据
-    data = [
-      { name: '发展', value: 100, textStyle: { color: '#1890ff' } },
-      { name: '创新', value: 85, textStyle: { color: '#52c41a' } },
-      { name: '改革', value: 75, textStyle: { color: '#faad14' } },
-      { name: '经济', value: 70, textStyle: { color: '#f5222d' } },
-      { name: '科技', value: 65, textStyle: { color: '#722ed1' } },
-      { name: '民生', value: 60, textStyle: { color: '#13c2c2' } },
-      { name: '环保', value: 55, textStyle: { color: '#eb2f96' } },
-      { name: '教育', value: 50, textStyle: { color: '#fa541c' } },
-    ];
   }
   
   if (!keywordChart) {
@@ -383,16 +394,6 @@ function initSourceChart() {
     entries = Object.entries(statsStore.sourceDistribution)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6);
-  } else {
-    // 模拟数据
-    entries = [
-      ['中国新闻网', 156],
-      ['新华网', 128],
-      ['人民网', 95],
-      ['央视网', 78],
-      ['新浪网', 65],
-      ['腾讯网', 52],
-    ];
   }
   
   if (!sourceChart) {
@@ -433,17 +434,21 @@ function initSourceChart() {
   });
 }
 
-// 情感趋势 - 堆叠面积图
+// 情感趋势 - 堆叠面积图（使用真实数据）
 function initSentimentTrendChart() {
   if (!sentimentTrendRef.value) return;
   
+  const trend = statsStore.sentimentTrend;
   let dates: string[] = [];
+  let positiveData: number[] = [];
+  let neutralData: number[] = [];
+  let negativeData: number[] = [];
   
-  if (trendData.value.length > 0) {
-    dates = trendData.value.map(d => d.date.slice(5));
-  } else {
-    // 模拟数据
-    dates = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07'];
+  if (trend.length > 0) {
+    dates = trend.map(d => d.date.slice(5));
+    positiveData = trend.map(d => d.positive);
+    neutralData = trend.map(d => d.neutral);
+    negativeData = trend.map(d => d.negative);
   }
   
   if (!sentimentTrendChart) {
@@ -451,7 +456,10 @@ function initSentimentTrendChart() {
   }
   
   sentimentTrendChart.setOption({
-    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+    tooltip: { 
+      trigger: 'axis', 
+      axisPointer: { type: 'cross' } 
+    },
     legend: { 
       data: ['正面', '中性', '负面'], 
       bottom: 0,
@@ -479,7 +487,7 @@ function initSentimentTrendChart() {
         stack: 'Total',
         areaStyle: { opacity: 0.7 },
         emphasis: { focus: 'series' },
-        data: dates.map(() => Math.floor(Math.random() * 8) + 3),
+        data: positiveData,
         itemStyle: { color: '#52c41a' },
         showSymbol: false,
         smooth: true
@@ -490,7 +498,7 @@ function initSentimentTrendChart() {
         stack: 'Total',
         areaStyle: { opacity: 0.7 },
         emphasis: { focus: 'series' },
-        data: dates.map(() => Math.floor(Math.random() * 6) + 2),
+        data: neutralData,
         itemStyle: { color: '#faad14' },
         showSymbol: false,
         smooth: true
@@ -501,7 +509,7 @@ function initSentimentTrendChart() {
         stack: 'Total',
         areaStyle: { opacity: 0.7 },
         emphasis: { focus: 'series' },
-        data: dates.map(() => Math.floor(Math.random() * 4) + 1),
+        data: negativeData,
         itemStyle: { color: '#f5222d' },
         showSymbol: false,
         smooth: true
@@ -514,7 +522,7 @@ function initSentimentTrendChart() {
 function initAllCharts() {
   nextTick(() => {
     initTrendChart();
-    initSentimentChart();
+    initSentimentRadarChart();
     initKeywordChart();
     initSourceChart();
     initSentimentTrendChart();
@@ -524,7 +532,7 @@ function initAllCharts() {
 // 响应式调整
 function handleResize() {
   trendChart?.resize();
-  sentimentChart?.resize();
+  sentimentRadarChart?.resize();
   keywordChart?.resize();
   sourceChart?.resize();
   sentimentTrendChart?.resize();
@@ -551,11 +559,18 @@ onMounted(async () => {
   
   yesterdayStats.value.today_articles = Math.floor(statsStore.stats.today_articles * 0.85);
   
-  // 使用 nextTick 确保 DOM 更新后再初始化图表
   initAllCharts();
   
-  // 监听窗口大小变化
   window.addEventListener('resize', handleResize);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize);
+  trendChart?.dispose();
+  sentimentRadarChart?.dispose();
+  keywordChart?.dispose();
+  sourceChart?.dispose();
+  sentimentTrendChart?.dispose();
 });
 </script>
 
@@ -585,7 +600,7 @@ onMounted(async () => {
   }
 }
 
-/* 图表行布局 - 修复宽度不一致问题 */
+/* 图表行布局 */
 .chart-row {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -604,7 +619,6 @@ onMounted(async () => {
   }
 }
 
-/* 确保所有图表列宽度一致 */
 .chart-col-main,
 .chart-col-side,
 .chart-col {
@@ -612,7 +626,7 @@ onMounted(async () => {
   width: 100%;
 }
 
-/* 图表卡片 - 统一高度 */
+/* 图表卡片 */
 .chart-card {
   height: 100%;
   display: flex;
@@ -626,7 +640,7 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-/* 图表尺寸 - 确保填充 */
+/* 图表尺寸 */
 .chart-medium {
   flex: 1;
   min-height: 240px;

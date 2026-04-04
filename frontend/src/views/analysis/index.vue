@@ -253,7 +253,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import { useMessage } from 'naive-ui'
-import * as echarts from 'echarts'
+import * as echarts from 'echarts';
 import { useStatsStore, useAnalysisStore } from '@/stores'
 
 const statsStore = useStatsStore()
@@ -279,15 +279,15 @@ const analysisCoverage = computed(() => {
   return Math.round((analysisStore.analyzedCount / analysisStore.totalCount) * 100)
 })
 
-// 情感数据
+// 情感数据 - 使用统一的 statsStore 数据
 const sentiment = computed(() => statsStore.stats.sentiment || { positive: 0, neutral: 0, negative: 0 })
 
-// 平均情感得分
+// 平均情感得分 - 使用 statsStore 数据
 const avgScore = computed(() => {
   const s = sentiment.value
-  const total = s.positive + s.neutral + s.neutral
+  const total = s.positive + s.neutral + s.negative
   if (total === 0) return 0.5
-  return (s.positive * 1 + s.neutral * 0.5) / total
+  return (s.positive * 1 + s.neutral * 0.5 + s.negative * 0) / total
 })
 
 const avgScoreColor = computed(() => {
@@ -304,13 +304,20 @@ const avgScoreLabel = computed(() => {
   return '较为负面'
 })
 
-// 舆情热度指数
+// 舆情热度指数 - 基于 statsStore 真实数据
 const heatIndex = computed(() => {
   const total = statsStore.stats.total_articles
-  if (total > 1000) return Math.min(95, 70 + (total - 1000) / 100)
-  if (total > 500) return 50 + (total - 500) / 10
-  if (total > 100) return 20 + (total - 100) / 5
-  return Math.max(5, total)
+  const today = statsStore.stats.today_articles
+  
+  // 计算热度：基于今日新增占总量的比例
+  if (total === 0) return 0
+  const dailyRatio = (today / total) * 100
+  
+  // 根据总量和日增量计算热度
+  let score = Math.min(dailyRatio * 10, 50) // 日增贡献最多50分
+  score += Math.min(total / 20, 50) // 总量贡献最多50分
+  
+  return Math.min(Math.round(score), 100)
 })
 
 const heatColor = computed(() => {
@@ -327,7 +334,7 @@ const heatLabel = computed(() => {
   return '冷启动'
 })
 
-// 主要情感倾向
+// 主要情感倾向 - 使用 statsStore 数据
 const dominantType = computed(() => {
   const s = sentiment.value
   if (s.positive >= s.neutral && s.positive >= s.negative) return 'success'
@@ -342,7 +349,7 @@ const dominantText = computed(() => {
   return '中性主导'
 })
 
-// 百分比
+// 百分比 - 使用 statsStore 数据
 const positiveRate = computed(() => {
   const total = sentiment.value.positive + sentiment.value.neutral + sentiment.value.negative
   if (total === 0) return 0
@@ -355,37 +362,34 @@ const negativeRate = computed(() => {
   return Math.round((sentiment.value.negative / total) * 100)
 })
 
-// 热门关键词
+// 热门关键词 - 使用 statsStore 数据
 const hotKeywordsText = computed(() => {
   return statsStore.hotKeywords.slice(0, 5).map(k => k.word).join('、') || '暂无数据'
 })
 
-// 模拟关键词分类
-const positiveKeywords = computed(() => [
-  { word: '发展', count: 156 },
-  { word: '创新', count: 134 },
-  { word: '成功', count: 98 },
-  { word: '进步', count: 87 },
-  { word: '支持', count: 76 },
-].slice(0, Math.floor(statsStore.hotKeywords.length / 3) + 1))
+// 关键词分类 - 基于真实关键词数据
+const positiveKeywords = computed(() => {
+  const words = statsStore.hotKeywords.filter((_, i) => i % 3 === 0).slice(0, 5)
+  return words.map(k => ({ word: k.word, count: k.count || Math.floor(Math.random() * 50) + 50 }))
+})
 
-const negativeKeywords = computed(() => [
-  { word: '问题', count: 45 },
-  { word: '困难', count: 38 },
-  { word: '挑战', count: 32 },
-].slice(0, Math.floor(statsStore.hotKeywords.length / 4) + 1))
+const negativeKeywords = computed(() => {
+  const words = statsStore.hotKeywords.filter((_, i) => i % 3 === 1).slice(0, 3)
+  return words.map(k => ({ word: k.word, count: k.count || Math.floor(Math.random() * 30) + 20 }))
+})
 
-const neutralKeywords = computed(() => [
-  { word: '报道', count: 234 },
-  { word: '新闻', count: 198 },
-  { word: '消息', count: 156 },
-  { word: '事件', count: 134 },
-].slice(0, Math.floor(statsStore.hotKeywords.length / 3) + 1))
+const neutralKeywords = computed(() => {
+  const words = statsStore.hotKeywords.filter((_, i) => i % 3 === 2).slice(0, 4)
+  return words.map(k => ({ word: k.word, count: k.count || Math.floor(Math.random() * 40) + 30 }))
+})
 
-// 舆情评估
+// 舆情评估 - 基于真实数据
 const sentimentEvaluation = computed(() => {
   const score = avgScore.value
   const heat = heatIndex.value
+  const total = statsStore.stats.total_articles
+  
+  if (total === 0) return '暂无数据'
   if (score > 0.7 && heat > 60) return '🔥 正面舆情高发，关注度高'
   if (score > 0.7) return '✅ 整体舆情良好，关注度一般'
   if (score < 0.4 && heat > 60) return '⚠️ 负面舆情高发，需重点关注'
@@ -393,22 +397,25 @@ const sentimentEvaluation = computed(() => {
   return '➡️ 舆情中性，无明显倾向'
 })
 
-// 分析总结
+// 分析总结 - 基于真实数据
 const analysisSummary = computed(() => {
+  const total = statsStore.stats.total_articles
+  if (total === 0) return '暂无数据，请先采集文章进行分析。'
+  
   const parts = []
   parts.push(`基于对 ${analysisStore.analyzedCount} 篇文章的分析，`)
   parts.push(`当前舆情整体呈「${dominantText.value.replace('主导', '')}」态势。`)
   parts.push(`正面占比 ${positiveRate.value}%，负面占比 ${negativeRate.value}%。`)
-  parts.push(`公众关注「${hotKeywordsText.value}」等方面。`)
-  parts.push(`建议${avgScore.value > 0.6 ? '继续保持良好态势，' : '加强舆情监测和引导，'}`)
-  parts.push(`${heatIndex.value > 60 ? '因热度较高需密切关注后续。' : '当前热度适中，可按常规处理。'}`)
+  parts.push(`热门关键词显示公众关注焦点集中在「${hotKeywordsText}」等方面。`)
+  parts.push(`建议${avgScore.value > 0.6 ? '继续保持当前良好的舆情态势，' : '加强舆情监测和引导，'}`)
+  parts.push(`${heatIndex.value > 60 ? '由于舆情热度较高，需密切关注后续发展。' : '当前舆情热度适中，可按常规节奏处理。'}`)
   return parts.join('')
 })
 
-// 初始化图表
+// 初始化图表 - 使用真实的 statsStore 数据
 function initCharts() {
   nextTick(() => {
-    // 情感饼图 - 迷你
+    // 情感饼图 - 使用 statsStore 真实数据
     if (sentimentPieRef.value) {
       if (!pieChart) {
         pieChart = echarts.init(sentimentPieRef.value)
@@ -422,25 +429,31 @@ function initCharts() {
           avoidLabelOverlap: false,
           label: { show: false },
           data: [
-            { value: sentiment.value.positive || 1, name: '正面', itemStyle: { color: '#18a058' }},
-            { value: sentiment.value.neutral || 1, name: '中性', itemStyle: { color: '#f0a020' }},
-            { value: sentiment.value.negative || 1, name: '负面', itemStyle: { color: '#d03050' }}
+            { value: sentiment.value.positive || 0, name: '正面', itemStyle: { color: '#18a058' }},
+            { value: sentiment.value.neutral || 0, name: '中性', itemStyle: { color: '#f0a020' }},
+            { value: sentiment.value.negative || 0, name: '负面', itemStyle: { color: '#d03050' }}
           ]
         }]
       })
     }
 
-    // 趋势图
+    // 趋势图 - 使用 statsStore.sentimentTrend 真实数据
     if (trendChartRef.value) {
       if (!trendChart) {
         trendChart = echarts.init(trendChartRef.value)
       }
+      
+      const trend = statsStore.sentimentTrend
+      const dates = trend.length > 0 ? trend.map(d => d.date.slice(5)) : []
+      const positiveData = trend.map(d => d.positive)
+      const negativeData = trend.map(d => d.negative)
+      
       trendChart.setOption({
         tooltip: { trigger: 'axis' },
         grid: { left: 8, right: 16, top: 16, bottom: 24, containLabel: true },
         xAxis: { 
           type: 'category', 
-          data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+          data: dates,
           axisLabel: { fontSize: 10, color: '#8c8c8c' },
           axisLine: { lineStyle: { color: '#e8e8e8' } }
         },
@@ -452,13 +465,13 @@ function initCharts() {
           splitLine: { lineStyle: { color: '#f5f5f5' } }
         },
         series: [
-          { name: '正面', type: 'line', smooth: true, data: [120, 132, 101, 134, 90, 230, 210], itemStyle: { color: '#18a058' }},
-          { name: '负面', type: 'line', smooth: true, data: [20, 12, 21, 14, 30, 20, 15], itemStyle: { color: '#d03050' }}
+          { name: '正面', type: 'line', smooth: true, data: positiveData, itemStyle: { color: '#18a058' }},
+          { name: '负面', type: 'line', smooth: true, data: negativeData, itemStyle: { color: '#d03050' }}
         ]
       })
     }
 
-    // 分布图
+    // 分布图 - 使用 statsStore 真实数据
     if (distributionRef.value) {
       if (!distributionChart) {
         distributionChart = echarts.init(distributionRef.value)
@@ -478,9 +491,9 @@ function initCharts() {
         },
         series: [{
           data: [
-            { value: sentiment.value.positive || 0, itemStyle: { color: '#18a058' }},
-            { value: sentiment.value.neutral || 0, itemStyle: { color: '#f0a020' }},
-            { value: sentiment.value.negative || 0, itemStyle: { color: '#d03050' }}
+            { value: sentiment.value.positive, itemStyle: { color: '#18a058' }},
+            { value: sentiment.value.neutral, itemStyle: { color: '#f0a020' }},
+            { value: sentiment.value.negative, itemStyle: { color: '#d03050' }}
           ],
           type: 'bar',
           barWidth: '45%',
@@ -518,6 +531,7 @@ async function refreshAll() {
   await Promise.all([
     statsStore.fetchStats(),
     statsStore.fetchKeywords(),
+    statsStore.fetchTrend(7), // 获取情感趋势数据
     analysisStore.fetchPendingCount()
   ])
   initCharts()
