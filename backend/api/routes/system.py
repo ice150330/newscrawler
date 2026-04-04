@@ -7,6 +7,7 @@ from datetime import datetime
 from sqlalchemy import text
 
 from api.schemas import ResponseModel
+from database.models import session_scope
 
 router = APIRouter()
 
@@ -22,11 +23,8 @@ async def get_system_status():
 
     # 检查数据库连接
     try:
-        from database.models import get_db_session
-
-        session = get_db_session()
-        session.execute(text("SELECT 1"))
-        session.close()
+        with session_scope() as session:
+            session.execute(text("SELECT 1"))
         status["services"]["database"] = {
             "status": "healthy",
             "message": "数据库连接正常",
@@ -86,11 +84,8 @@ async def get_system_status():
 async def health_check():
     """健康检查端点（用于负载均衡器）"""
     try:
-        from database.models import get_db_session
-
-        session = get_db_session()
-        session.execute(text("SELECT 1"))
-        session.close()
+        with session_scope() as session:
+            session.execute(text("SELECT 1"))
         return {"status": "healthy"}
     except Exception:
         return {"status": "unhealthy"}
@@ -99,12 +94,11 @@ async def health_check():
 @router.get("/system/info")
 async def get_system_info():
     """获取系统信息"""
-    from database.models import get_db_session, NewsArticle
+    from database.models import NewsArticle
     from config.settings import Config
 
     # 获取统计信息
-    session = get_db_session()
-    try:
+    with session_scope() as session:
         total_articles = session.query(NewsArticle).count()
         analyzed_articles = (
             session.query(NewsArticle).filter_by(is_analyzed=True).count()
@@ -129,5 +123,3 @@ async def get_system_info():
         }
 
         return ResponseModel(data=info)
-    finally:
-        session.close()

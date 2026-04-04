@@ -22,7 +22,7 @@ from api.schemas import (
     SpiderRunResponse,
     SpiderConfigUpdate,
 )
-from database.models import get_db_session, CrawlLog
+from database.models import get_db, session_scope, CrawlLog, get_db_session
 from database.stats_updater import update_daily_stats
 
 router = APIRouter()
@@ -369,8 +369,7 @@ def run_spider_task(spider_name: str, task_id: str, article_count: int, delay: i
 def create_crawl_log(source: str, article_count: int, delay: int) -> int:
     """创建数据库日志记录"""
     try:
-        session = get_db_session()
-        try:
+        with session_scope() as session:
             log = CrawlLog(
                 source=source,
                 start_time=datetime.now(),
@@ -378,11 +377,9 @@ def create_crawl_log(source: str, article_count: int, delay: int) -> int:
                 message=f"目标: {article_count} 篇文章, 延迟: {delay}s",
             )
             session.add(log)
-            session.commit()
+            session.flush()  # 获取ID但不提交，由session_scope统一提交
             print(f"[DB] Log created: {log.id}")
             return log.id
-        finally:
-            session.close()
     except Exception as e:
         print(f"[DB] Create failed: {e}")
         return 0
@@ -393,8 +390,7 @@ def update_crawl_log(log_id: int, status: str, total: int, new_count: int, error
     if log_id == 0:
         return
     try:
-        session = get_db_session()
-        try:
+        with session_scope() as session:
             from sqlalchemy import update
             session.execute(
                 update(CrawlLog)
@@ -408,10 +404,7 @@ def update_crawl_log(log_id: int, status: str, total: int, new_count: int, error
                     message=message,
                 )
             )
-            session.commit()
             print(f"[DB] Log updated: {log_id} -> {status}")
-        finally:
-            session.close()
     except Exception as e:
         print(f"[DB] Update failed: {e}")
 
@@ -498,9 +491,8 @@ async def get_task_status(task_id: str):
     
     # 2. 内存中没有，查数据库（任务可能已完成）
     try:
-        session = get_db_session()
-        try:
-            from sqlalchemy import select, or_
+        from sqlalchemy import select, or_
+        with session_scope() as session:
             # 查找包含 task_id 前缀的记录
             log = session.execute(
                 select(CrawlLog).where(
@@ -521,8 +513,6 @@ async def get_task_status(task_id: str):
                     "errors": log.error_count,
                     "end_time": log.end_time.isoformat() if log.end_time else None,
                 })
-        finally:
-            session.close()
     except Exception as e:
         print(f"[ERROR] Query DB for task status: {e}")
     
@@ -563,8 +553,7 @@ async def get_task_logs_api(task_id: str, offset: int = 0, limit: int = 100):
     
     if log_id:
         try:
-            session = get_db_session()
-            try:
+            with session_scope() as session:
                 log = session.query(CrawlLog).filter_by(id=log_id).first()
                 if log:
                     return ResponseModel(data={
@@ -578,8 +567,6 @@ async def get_task_logs_api(task_id: str, offset: int = 0, limit: int = 100):
                         "total": 1,
                         "has_more": False,
                     })
-            finally:
-                session.close()
         except Exception as e:
             print(f"[ERROR] Query DB for logs: {e}")
     
@@ -595,8 +582,7 @@ async def get_task_logs_api(task_id: str, offset: int = 0, limit: int = 100):
 async def get_crawl_history(limit: int = 20):
     """获取爬虫运行历史"""
     try:
-        session = get_db_session()
-        try:
+        with session_scope() as session:
             logs = (
                 session.query(CrawlLog)
                 .order_by(CrawlLog.start_time.desc())
@@ -614,8 +600,6 @@ async def get_crawl_history(limit: int = 20):
                 "status": log.status,
                 "message": log.message,
             } for log in logs])
-        finally:
-            session.close()
     except Exception as e:
         return ResponseModel(success=False, message=str(e))
 

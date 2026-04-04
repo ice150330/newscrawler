@@ -411,98 +411,97 @@ function initAnomalyChart() {
   // 点击事件
   anomalyChart.on('click', (params: any) => {
     if (params.componentType === 'series') {
-      const data = anomalyScatterData.value[params.dataIndex];
-      selectedAnomaly.value = data;
+      selectedAnomaly.value = params.data.originalData;
     }
   });
 }
 
-// 更新异常散点图
+// 异常类型配置
+const ANOMALY_CONFIG: Record<string, { label: string; color: string; highColor: string; icon: string }> = {
+  article_spike: { label: '文章突增', color: '#ff7875', highColor: '#f5222d', icon: '📈' },
+  article_drop: { label: '文章骤降', color: '#ff7875', highColor: '#f5222d', icon: '📉' },
+  sentiment_shift: { label: '情感突变', color: '#b37feb', highColor: '#722ed1', icon: '🎭' },
+  keyword_burst: { label: '关键词突现', color: '#ffc53d', highColor: '#fa8c16', icon: '🔥' }
+};
+
+// 更新异常图表 - 使用简化的散点图
 function updateAnomalyChart() {
   if (!anomalyChart) return;
 
-  // 计算日期范围（用于X轴）
+  // 计算日期范围
   const now = Date.now();
   const daysMs = indexDays.value * 86400000;
   const minTime = now - daysMs;
   const maxTime = now + 86400000;
 
   if (!anomalyScatterData.value.length) {
-    // 无数据时显示空状态，但保留坐标轴
     anomalyChart.setOption({
       title: {
         text: '近期数据正常\n未检测到异常',
         left: 'center',
         top: 'center',
-        textStyle: { color: '#52c41a', fontSize: 16, fontWeight: 'normal' }
-      },
-      tooltip: { show: false },
-      grid: {
-        left: 8,
-        right: 8,
-        top: 16,
-        bottom: 8,
-        containLabel: true
-      },
-      xAxis: {
-        type: 'time',
-        min: minTime,
-        max: maxTime,
-        axisLabel: { 
-          fontSize: 10, 
-          color: '#8c8c8c',
-          formatter: '{MM}-{dd}'
-        },
-        axisLine: { lineStyle: { color: '#e8e8e8' } },
-        splitLine: { show: false }
-      },
-      yAxis: {
-        type: 'category',
-        data: ['关键词突现', '情感突变', '文章数异常'],
-        axisLabel: { fontSize: 11, color: '#666' },
-        axisLine: { show: false },
-        axisTick: { show: false },
-        splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } }
+        textStyle: { color: '#52c41a', fontSize: 16 }
       },
       series: []
     }, true);
     return;
   }
 
-  // 有数据时的正常显示
-  const timestamps = anomalyScatterData.value.map(d => d.timestamp);
-  const dataMinTime = Math.min(...timestamps);
-  const dataMaxTime = Math.max(...timestamps);
-  const padding = (dataMaxTime - dataMinTime) * 0.1 || 86400000;
+  // 给同一天的异常添加偏移，避免重叠
+  const dateCount = new Map<string, number>();
+  const dateIndex = new Map<string, number>();
+  anomalyScatterData.value.forEach(d => {
+    dateCount.set(d.date, (dateCount.get(d.date) || 0) + 1);
+  });
 
-  // 按类型分组数据
-  const articleSpikes = anomalyScatterData.value.filter(d => d.type === 'article_spike' || d.type === 'article_drop');
-  const sentimentShifts = anomalyScatterData.value.filter(d => d.type === 'sentiment_shift');
-  const keywordBursts = anomalyScatterData.value.filter(d => d.type === 'keyword_burst');
+  const scatterData = anomalyScatterData.value.map((d) => {
+    const total = dateCount.get(d.date) || 1;
+    const current = dateIndex.get(d.date) || 0;
+    dateIndex.set(d.date, current + 1);
+    // 在当天内均匀分布
+    const dayStart = new Date(d.date).getTime();
+    const offset = ((current + 0.5) / total) * 86400000;
+    const x = dayStart + offset;
+    
+    const config = ANOMALY_CONFIG[d.type];
+    const color = d.severity === 'high' ? config?.highColor : config?.color;
+    
+    return {
+      value: [x, d.y_axis - 1], // y_axis 1->0, 2->1, 3->2
+      originalData: d,
+      symbolSize: d.symbolSize || 15,
+      itemStyle: { color },
+      label: {
+        show: d.severity === 'high',
+        formatter: config?.icon || '●',
+        position: 'top',
+        fontSize: 14
+      }
+    };
+  });
 
   anomalyChart.setOption({
     title: { show: false },
     tooltip: {
       trigger: 'item',
       formatter: (params: any) => {
-        const data = params.data as AnomalyScatterData;
-        return `<div style="font-weight:bold">${data.date}</div>
-                <div style="color:${params.color};margin:4px 0">${data.type_name}</div>
-                <div style="font-size:12px">${data.description}</div>
-                <div style="font-size:11px;color:#999;margin-top:4px">点击查看详情</div>`;
+        const d = params.data.originalData as AnomalyScatterData;
+        const config = ANOMALY_CONFIG[d.type];
+        return `<div style="font-weight:bold">${config?.icon || ''} ${d.date}</div>
+                <div style="color:${params.color};margin:4px 0;font-weight:500">${d.type_name}</div>
+                <div style="font-size:12px;color:#666">${d.description}</div>`;
       }
     },
     grid: {
-      left: 8,
-      right: 8,
-      top: 16,
-      bottom: 8,
-      containLabel: true
+      left: 80,
+      right: 20,
+      top: 20,
+      bottom: 30
     },
     xAxis: {
       type: 'time',
-      min: Math.min(dataMinTime - padding, minTime),
-      max: Math.max(dataMaxTime + padding, maxTime),
+      min: minTime,
+      max: maxTime,
       axisLabel: { 
         fontSize: 10, 
         color: '#8c8c8c',
@@ -513,59 +512,17 @@ function updateAnomalyChart() {
     },
     yAxis: {
       type: 'category',
-      data: ['关键词突现', '情感突变', '文章数异常'],
+      data: ['文章数异常', '情感突变', '关键词突现'],
       axisLabel: { fontSize: 11, color: '#666' },
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: '#f0f0f0', type: 'dashed' } }
+      splitLine: { show: true, lineStyle: { color: '#f0f0f0', type: 'dashed' } }
     },
-    series: [
-      // 文章数异常
-      {
-        name: '文章数异常',
-        type: 'scatter',
-        data: articleSpikes.map(d => ({
-          value: [d.timestamp, '文章数异常'],
-          ...d
-        })),
-        symbolSize: (data: any) => data.symbolSize,
-        itemStyle: {
-          color: (params: any) => {
-            return params.data.severity === 'high' ? '#f5222d' : '#ff7875';
-          }
-        }
-      },
-      // 情感突变
-      {
-        name: '情感突变',
-        type: 'scatter',
-        data: sentimentShifts.map(d => ({
-          value: [d.timestamp, '情感突变'],
-          ...d
-        })),
-        symbolSize: (data: any) => data.symbolSize,
-        itemStyle: {
-          color: (params: any) => {
-            return params.data.severity === 'high' ? '#722ed1' : '#b37feb';
-          }
-        }
-      },
-      // 关键词突现
-      {
-        name: '关键词突现',
-        type: 'scatter',
-        data: keywordBursts.map(d => ({
-          value: [d.timestamp, '关键词突现'],
-          ...d
-        })),
-        symbolSize: (data: any) => data.symbolSize,
-        itemStyle: {
-          color: (params: any) => {
-            return params.data.severity === 'high' ? '#fa8c16' : '#ffc53d';
-          }
-        }
-      }
-    ]
+    series: [{
+      type: 'scatter',
+      data: scatterData,
+      animationDuration: 500
+    }]
   }, true);
 }
 

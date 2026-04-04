@@ -336,27 +336,36 @@ async def detect_anomalies(
     recent_stats = daily_stats[-days:]
     baseline_stats = daily_stats[:-days] if len(daily_stats) > days else daily_stats[:-1]  # 至少留1天
     
-    if len(baseline_stats) < 3:
+    if len(baseline_stats) < 1:  # 降低要求，至少1天基线即可
         return ResponseModel(data={
             "scatter_data": [],
             "timeline_data": [],
-            "stats": {"total": 0, "high": 0, "medium": 0}
+            "stats": {"total": 0, "high": 0, "medium": 0, "days_analyzed": days, "baseline_days": 0}
         })
     
     # 计算基准统计量（使用IQR方法更稳健）
     baseline_counts = sorted([s["article_count"] for s in baseline_stats])
     n = len(baseline_counts)
-    q1 = baseline_counts[n // 4] if n >= 4 else baseline_counts[0]
-    q3 = baseline_counts[3 * n // 4] if n >= 4 else baseline_counts[-1]
-    iqr = q3 - q1
-    count_median = baseline_counts[n // 2]
+    
+    # 基线数据不足时使用默认值
+    if n < 3:
+        # 使用绝对阈值作为异常判断标准
+        q1 = min(baseline_counts) if n > 0 else 10
+        q3 = max(baseline_counts) if n > 0 else 50
+        iqr = max(5, q3 - q1)  # 最小IQR为5
+        count_median = baseline_counts[n // 2] if n > 0 else 30
+    else:
+        q1 = baseline_counts[n // 4] if n >= 4 else baseline_counts[0]
+        q3 = baseline_counts[3 * n // 4] if n >= 4 else baseline_counts[-1]
+        iqr = q3 - q1
+        count_median = baseline_counts[n // 2]
     
     # 计算情感波动率基准
     sentiment_changes = []
     for i in range(1, len(baseline_stats)):
         change = abs(baseline_stats[i]["sentiment_score"] - baseline_stats[i-1]["sentiment_score"])
         sentiment_changes.append(change)
-    avg_sentiment_volatility = sum(sentiment_changes) / len(sentiment_changes) if sentiment_changes else 0.1
+    avg_sentiment_volatility = sum(sentiment_changes) / len(sentiment_changes) if sentiment_changes else 0.2
     
     # 关键词全局统计（用于突现检测）
     global_keyword_total = defaultdict(int)
@@ -457,42 +466,60 @@ async def detect_anomalies(
         for kw, count in stat["keyword_counts"].items():
             # 全局频率
             global_count = global_keyword_total.get(kw, 0)
+            
+            # 突现检测逻辑
             if global_count == 0:
-                continue
-                
-            # 全局占比（IDF思想：越稀有越重要）
-            global_ratio = global_count / total_keyword_occurrences if total_keyword_occurrences > 0 else 0.01
-            
-            # 突现检测：当日频次显著高于历史平均
-            # 使用泊松分布思想，如果出现次数远大于期望，则为异常
-            expected_daily = global_count / len(baseline_stats) if baseline_stats else 1
-            
-            if count > expected_daily * 3 and count >= 3:  # 至少出现3次且是日常的3倍
-                # 计算突现强度
-                burst_strength = count / (expected_daily + 0.1)
-                
-                # 只报告显著的突现
-                if burst_strength > 2:
-                    severity = "high" if burst_strength > 5 else "medium"
-                    
-                    anomaly_score += min(50, burst_strength * 5)
+                # 新出现的关键词（历史未出现）
+                if count >= 2:  # 至少出现2次视为突现
+                    severity = "high" if count >= 5 else "medium"
+                    anomaly_score += min(50, count * 10)
                     has_anomaly = True
                     
                     scatter_data.append({
                         "date": date_str,
                         "timestamp": stat["timestamp"],
                         "type": "keyword_burst",
-                        "type_name": f"关键词突现: {kw}",
+                        "type_name": f"新词突现: {kw}",
                         "severity": severity,
                         "severity_score": 3 if severity == "high" else 2,
                         "value": count,
-                        "expected": round(expected_daily, 1),
-                        "deviation": round(burst_strength, 1),
-                        "description": f"「{kw}」出现 {count} 次，是日常的 {burst_strength:.1f} 倍",
+                        "expected": 0,
+                        "deviation": count,
+                        "description": f"「{kw}」今日首次出现 {count} 次",
                         "y_axis": 3,
-                        "symbolSize": min(25, 10 + burst_strength * 2),
+                        "symbolSize": min(25, 10 + count * 2),
                         "keyword": kw
                     })
+            else:
+                # 已有关键词的突现检测
+                expected_daily = global_count / len(baseline_stats) if baseline_stats else 1
+                
+                if count > expected_daily * 3 and count >= 3:  # 至少出现3次且是日常的3倍
+                    # 计算突现强度
+                    burst_strength = count / (expected_daily + 0.1)
+                    
+                    # 只报告显著的突现
+                    if burst_strength > 2:
+                        severity = "high" if burst_strength > 5 else "medium"
+                        
+                        anomaly_score += min(50, burst_strength * 5)
+                        has_anomaly = True
+                        
+                        scatter_data.append({
+                            "date": date_str,
+                            "timestamp": stat["timestamp"],
+                            "type": "keyword_burst",
+                            "type_name": f"关键词突现: {kw}",
+                            "severity": severity,
+                            "severity_score": 3 if severity == "high" else 2,
+                            "value": count,
+                            "expected": round(expected_daily, 1),
+                            "deviation": round(burst_strength, 1),
+                            "description": f"「{kw}」出现 {count} 次，是日常的 {burst_strength:.1f} 倍",
+                            "y_axis": 3,
+                            "symbolSize": min(25, 10 + burst_strength * 2),
+                            "keyword": kw
+                        })
         
         # 汇总时间线数据（每天一条，包含所有异常类型）
         if has_anomaly:

@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import uuid
 
 from api.schemas import ResponseModel
+from database.models import session_scope
 
 router = APIRouter()
 
@@ -137,10 +138,9 @@ async def run_analysis(force: bool = False):
     Args:
         force: 是否强制重新分析已分析的文章
     """
-    from database.models import get_db_session, NewsArticle
+    from database.models import NewsArticle
 
-    session = get_db_session()
-    try:
+    with session_scope() as session:
         query = session.query(NewsArticle)
         if not force:
             query = query.filter_by(is_analyzed=False)
@@ -153,24 +153,22 @@ async def run_analysis(force: bool = False):
                 data={"task_id": None, "pending_count": 0},
             )
 
-        if _try_celery and run_analysis_task:
-            # 使用 Celery 异步执行
-            task = run_analysis_task.delay(force=force)
-            return ResponseModel(
-                message=f"分析任务已启动，待处理 {pending_count} 篇文章",
-                data={"task_id": task.id, "pending_count": pending_count},
-            )
-        else:
-            # 使用线程池同步执行
-            task_id = str(uuid.uuid4())
-            _executor.submit(_run_analysis_sync, task_id, force)
+    if _try_celery and run_analysis_task:
+        # 使用 Celery 异步执行
+        task = run_analysis_task.delay(force=force)
+        return ResponseModel(
+            message=f"分析任务已启动，待处理 {pending_count} 篇文章",
+            data={"task_id": task.id, "pending_count": pending_count},
+        )
+    else:
+        # 使用线程池同步执行
+        task_id = str(uuid.uuid4())
+        _executor.submit(_run_analysis_sync, task_id, force)
 
-            return ResponseModel(
-                message=f"分析任务已启动（同步模式），待处理 {pending_count} 篇文章",
-                data={"task_id": task_id, "pending_count": pending_count},
-            )
-    finally:
-        session.close()
+        return ResponseModel(
+            message=f"分析任务已启动（同步模式），待处理 {pending_count} 篇文章",
+            data={"task_id": task_id, "pending_count": pending_count},
+        )
 
 
 @router.get("/analysis/status/{task_id}")
@@ -235,10 +233,9 @@ async def get_pending_count():
     """
     获取待分析文章数量
     """
-    from database.models import get_db_session, NewsArticle
+    from database.models import NewsArticle
 
-    session = get_db_session()
-    try:
+    with session_scope() as session:
         pending_count = session.query(NewsArticle).filter_by(is_analyzed=False).count()
         total_count = session.query(NewsArticle).count()
 
@@ -249,5 +246,3 @@ async def get_pending_count():
                 "analyzed_count": total_count - pending_count,
             }
         )
-    finally:
-        session.close()

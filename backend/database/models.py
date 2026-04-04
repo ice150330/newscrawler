@@ -401,9 +401,13 @@ class DatabaseManager:
             self._engine = create_engine(
                 Config.DATABASE.get_database_url(),
                 echo=False,  # 生产环境设为False
-                pool_pre_ping=True,  # 连接池健康检查
+                pool_pre_ping=True,  # 连接池健康检查，自动丢弃无效连接
+                pool_size=10,  # 基础连接数
+                max_overflow=20,  # 最大溢出连接数
+                pool_recycle=3600,  # 每小时回收连接，防止连接失效
+                pool_timeout=10,  # 获取连接超时时间(秒)
             )
-            self._session_factory = sessionmaker(bind=self._engine)
+            self._session_factory = sessionmaker(bind=self._engine, expire_on_commit=False)
 
         # 创建所有表
         if self._engine is not None:
@@ -445,6 +449,49 @@ def get_db_session() -> Session:
     return session
 
 
+from contextlib import contextmanager
+
+@contextmanager
+def session_scope():
+    """
+    数据库会话上下文管理器
+    
+    使用方式:
+    with session_scope() as session:
+        result = session.query(...)
+    # 自动提交或回滚，并关闭连接
+    """
+    session = get_db_session()
+    try:
+        yield session
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        raise e
+    finally:
+        session.close()
+
+
+def get_db():
+    """
+    FastAPI 依赖注入用的数据库会话生成器
+    
+    使用方式:
+    @router.get("/items")
+    async def get_items(db: Session = Depends(get_db)):
+        return db.query(Item).all()
+    """
+    db = get_db_session()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 # 模型导出
 __all__ = [
     "Base",
@@ -459,4 +506,6 @@ __all__ = [
     "db_manager",
     "init_database",
     "get_db_session",
+    "get_db",
+    "session_scope",
 ]

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from database.models import get_db_session, NewsArticle, SentimentAnalysis
+from database.models import get_db, session_scope, NewsArticle, SentimentAnalysis
 from database.stats_updater import update_daily_stats, update_all_stats
 from api.schemas import ResponseModel, StatsData, SentimentStats, SentimentData, TrendData, Keyword as KeywordSchema
 
@@ -16,7 +16,7 @@ router = APIRouter()
 
 
 @router.get("/stats", response_model=ResponseModel[StatsData])
-async def get_stats(db: Session = Depends(get_db_session)):
+async def get_stats(db: Session = Depends(get_db)):
     """获取统计数据"""
 
     # 总文章数
@@ -68,7 +68,7 @@ async def get_stats(db: Session = Depends(get_db_session)):
 
 
 @router.get("/stats/sources", response_model=ResponseModel[Dict[str, int]])
-async def get_source_stats(db: Session = Depends(get_db_session)):
+async def get_source_stats(db: Session = Depends(get_db)):
     """获取来源分布统计"""
     source_stats = (
         db.query(NewsArticle.source, func.count(NewsArticle.id))
@@ -81,7 +81,7 @@ async def get_source_stats(db: Session = Depends(get_db_session)):
 
 
 @router.get("/stats/sentiment", response_model=ResponseModel[SentimentData])
-async def get_sentiment_stats(db: Session = Depends(get_db_session)):
+async def get_sentiment_stats(db: Session = Depends(get_db)):
     """获取情感分布统计（代理端点）"""
     from database.models import SentimentAnalysis
 
@@ -107,7 +107,7 @@ async def get_sentiment_stats(db: Session = Depends(get_db_session)):
 
 @router.get("/stats/trend", response_model=ResponseModel[List[TrendData]])
 async def get_sentiment_trend_stats(
-    days: int = Query(7, ge=1, le=30), db: Session = Depends(get_db_session)
+    days: int = Query(7, ge=1, le=30), db: Session = Depends(get_db)
 ):
     """获取情感趋势统计（代理端点）"""
     from database.models import DailyStats
@@ -141,7 +141,7 @@ async def get_sentiment_trend_stats(
 async def get_hot_keywords_stats(
     days: int = Query(7, ge=1, le=30),
     limit: int = Query(20, ge=1, le=100),
-    db: Session = Depends(get_db_session),
+    db: Session = Depends(get_db),
 ):
     """获取热门关键词统计（代理端点）"""
     from database.models import Keyword
