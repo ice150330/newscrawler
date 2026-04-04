@@ -240,12 +240,14 @@ import { Icon } from '@iconify/vue';
 import { useMessage } from 'naive-ui';
 import { 
   fetchSpiders, 
+  fetchCrawlHistory,
   startSpider, 
   getSpiderStatus, 
   getSpiderLogs,
   stopSpiderTask,
   type SpiderLogEntry,
-  type SpiderStatus
+  type SpiderStatus,
+  type CrawlHistoryRecord
 } from '@/service/api/spider';
 
 const IconifyIcon = Icon;
@@ -262,7 +264,7 @@ const starting = ref(false);
 const stopping = ref(false);
 const loadingHistory = ref(false);
 const spiderLogs = ref<Array<SpiderLogEntry & { id: number }>>([]);
-const crawlHistory = ref<Array<any>>([]);
+const crawlHistory = ref<CrawlHistoryRecord[]>([]);
 const currentTaskId = ref<string>('');
 const progress = ref(0);
 const progressStatus = ref<'success' | 'error' | 'warning' | 'default'>('default');
@@ -428,22 +430,13 @@ async function refreshHistory() {
   if (loadingHistory.value) return;
   loadingHistory.value = true;
   try {
-    const res = await fetchSpiders();
-    if (res.data) {
-      // 更新新闻源列表
-      sourceOptions.value = res.data.map((s: any) => ({
-        label: s.source_name,
-        value: s.name
-      }));
-    }
-    
     // 获取历史记录
-    const historyRes = await fetch('/api/spiders/history').then(r => r.json());
+    const historyRes = await fetchCrawlHistory(20);
     if (historyRes.data) {
       crawlHistory.value = historyRes.data;
     }
   } catch (error) {
-    console.error('刷新失败:', error);
+    console.error('刷新历史失败:', error);
   } finally {
     loadingHistory.value = false;
   }

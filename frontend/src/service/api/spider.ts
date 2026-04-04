@@ -30,8 +30,24 @@ export interface SpiderLogsResponse {
   has_more: boolean;
 }
 
+export interface CrawlHistoryRecord {
+  id: number;
+  source: string;
+  start_time: string;
+  end_time?: string;
+  total_count: number;
+  new_count: number;
+  error_count: number;
+  status: string;
+  message?: string;
+}
+
 export function fetchSpiders(): Promise<ApiResponse<Spider[]>> {
   return request.get('/spiders');
+}
+
+export function fetchCrawlHistory(limit: number = 20): Promise<ApiResponse<CrawlHistoryRecord[]>> {
+  return request.get('/spiders/history', { params: { limit } });
 }
 
 export function startSpider(
