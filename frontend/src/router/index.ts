@@ -37,6 +37,12 @@ const routes: RouteRecordRaw[] = [
         name: 'Analysis',
         component: () => import('@/views/analysis/index.vue'),
         meta: { title: '舆情分析', icon: 'ep:trend-charts', keepAlive: true }
+      },
+      {
+        path: 'mining',
+        name: 'Mining',
+        component: () => import('@/views/mining/index.vue'),
+        meta: { title: '深度洞察', icon: 'ep:data-analysis', keepAlive: true }
       }
     ]
   },
