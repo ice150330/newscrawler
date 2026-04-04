@@ -1,33 +1,45 @@
 <template>
   <div class="spider-container">
-    <!-- 顶部控制面板 - 参数选择 -->
+    <!-- 顶部控制面板 - 参数配置 -->
     <n-card class="control-card" size="small">
       <template #header>
         <div class="card-header">
-          <span class="title">爬虫参数配置</span>
-          <n-tag :type="isRunning ? 'success' : 'default'" size="small">
+          <span class="title">🕷️ 爬虫任务配置</span>
+          <n-tag :type="statusType" size="small">
             <template #icon>
-              <iconify-icon :icon="isRunning ? 'ep:loading' : 'ep:circle-check'" :class="{ 'animate-spin': isRunning }" />
+              <iconify-icon :icon="statusIcon" :class="{ 'animate-spin': isRunning }" />
             </template>
-            {{ isRunning ? '运行中' : '就绪' }}
+            {{ statusText }}
           </n-tag>
         </div>
       </template>
 
       <div class="control-form">
-        <!-- 参数选择 -->
-        <div class="form-row">
+        <!-- 参数选择 - 三列布局 -->
+        <div class="form-grid">
           <div class="form-item">
-            <label>采集数量</label>
+            <label>新闻源 <span class="required">*</span></label>
+            <n-select
+              v-model:value="selectedSource"
+              :options="sourceOptions"
+              :disabled="isRunning"
+              placeholder="选择新闻源"
+              style="width: 100%"
+            />
+          </div>
+          
+          <div class="form-item">
+            <label>采集数量 <span class="required">*</span></label>
             <n-input-number
               v-model:value="articleCount"
               :min="1"
               :max="100"
               :disabled="isRunning"
-              style="width: 120px"
+              style="width: 100%"
             >
               <template #suffix>篇</template>
             </n-input-number>
+            <div class="form-hint">单次最多采集100篇</div>
           </div>
           
           <div class="form-item">
@@ -37,20 +49,11 @@
               :min="0"
               :max="10"
               :disabled="isRunning"
-              style="width: 100px"
+              style="width: 100%"
             >
               <template #suffix>秒</template>
             </n-input-number>
-          </div>
-
-          <div class="form-item">
-            <label>新闻源</label>
-            <n-select
-              v-model:value="selectedSource"
-              :options="sourceOptions"
-              :disabled="isRunning"
-              style="width: 150px"
-            />
+            <div class="form-hint">建议1-3秒，避免被封</div>
           </div>
         </div>
 
@@ -61,6 +64,7 @@
             type="primary"
             size="large"
             :loading="starting"
+            :disabled="!selectedSource"
             @click="handleStartSpider"
           >
             <template #icon>
@@ -89,29 +93,46 @@
           </n-button>
         </div>
 
-        <!-- 进度显示 -->
+        <!-- 进度显示区域 -->
         <div v-if="isRunning || hasTaskEnded" class="progress-area">
+          <div class="progress-header">
+            <span class="progress-title">任务进度</span>
+            <span class="progress-detail">
+              {{ currentStats.scraped }}/{{ currentStats.target }} 篇 
+              <span v-if="currentStats.speed > 0">({{ currentStats.speed }}篇/分钟)</span>
+            </span>
+          </div>
+          
           <n-progress
             type="line"
             :percentage="Math.round(progress)"
             :indicator-placement="'inside'"
             :processing="isRunning"
             :status="progressStatus"
+            :height="20"
           />
+          
           <div class="progress-info">
-            <span>{{ currentMessage }}</span>
-            <span v-if="currentStats.scraped > 0">
-              已采集: {{ currentStats.scraped }} 篇
-            </span>
+            <n-space>
+              <n-tag size="small" :type="progressStatus">
+                {{ currentMessage }}
+              </n-tag>
+              <n-tag v-if="currentStats.eta" size="small" type="info">
+                预计剩余: {{ currentStats.eta }}
+              </n-tag>
+              <n-tag v-if="currentStats.elapsed > 0" size="small">
+                已运行: {{ formatElapsed(currentStats.elapsed) }}
+              </n-tag>
+            </n-space>
           </div>
         </div>
       </div>
     </n-card>
 
-    <!-- 左右布局：日志 + 历史 -->
+    <!-- 左右布局：实时日志 + 运行历史 -->
     <div class="split-layout">
       <!-- 左侧：实时日志 -->
-      <n-card class="log-card" size="small" title="实时日志">
+      <n-card class="log-card" size="small" title="📋 实时日志">
         <template #header-extra>
           <n-space>
             <n-tag 
@@ -121,13 +142,6 @@
               checkable
               @update:checked="logFilter = 'all'"
             >全部</n-tag>
-            <n-tag 
-              :type="logFilter === 'info' ? 'info' : 'default'" 
-              size="small"
-              :checked="logFilter === 'info'"
-              checkable
-              @update:checked="logFilter = 'info'"
-            >信息</n-tag>
             <n-tag 
               :type="logFilter === 'success' ? 'success' : 'default'" 
               size="small"
@@ -153,19 +167,24 @@
               :key="log.id" 
               :class="['log-line', `log-${log.type}`]"
             >
-              <span class="log-time">{{ log.time }}</span>
-              <n-tag :type="getLogTagType(log.type)" size="tiny" class="log-level">{{ log.level }}</n-tag>
+              <span class="log-time">{{ formatLogTime(log.time) }}</span>
+              <n-tag :type="getLogTagType(log.type)" size="tiny" class="log-level">
+                {{ log.level }}
+              </n-tag>
               <span class="log-message">{{ log.message }}</span>
             </div>
             <div v-if="displayLogs.length === 0" class="log-empty">
-              {{ isRunning ? '等待日志输出...' : '点击"开始采集"启动爬虫' }}
+              <n-empty 
+                :description="isRunning ? '等待日志输出...' : '点击"开始采集"启动爬虫任务'" 
+                size="small"
+              />
             </div>
           </div>
         </n-scrollbar>
       </n-card>
 
       <!-- 右侧：运行历史 -->
-      <n-card class="history-card" size="small" title="运行历史">
+      <n-card class="history-card" size="small" title="📚 运行历史">
         <template #header-extra>
           <n-tag type="info" size="small">最近20条</n-tag>
         </template>
@@ -186,13 +205,19 @@
                 </div>
                 <div class="history-stats">
                   <span>采集: {{ record.new_count || 0 }} 篇</span>
-                  <span v-if="record.error_count > 0" class="error-count">错误: {{ record.error_count }}</span>
+                  <span v-if="record.error_count > 0" class="error-count">
+                    错误: {{ record.error_count }}
+                  </span>
                 </div>
                 <div class="history-time">
                   {{ formatTime(record.start_time) }}
-                  <span v-if="record.end_time">~ {{ formatDuration(record.start_time, record.end_time) }}</span>
+                  <span v-if="record.end_time">
+                    ~ {{ formatDuration(record.start_time, record.end_time) }}
+                  </span>
                 </div>
-                <div v-if="record.message" class="history-message">{{ record.message }}</div>
+                <div v-if="record.message" class="history-message">
+                  {{ record.message }}
+                </div>
               </div>
             </n-timeline-item>
             
@@ -210,57 +235,77 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Icon } from '@iconify/vue';
-import { fetchSpiders, startSpider, getSpiderStatus, stopSpiderTask } from '@/service/api/spider';
-import { get } from '@/service/request';
+import { useMessage } from 'naive-ui';
+import { 
+  fetchSpiders, 
+  startSpider, 
+  getSpiderStatus, 
+  getSpiderLogs,
+  stopSpiderTask,
+  type SpiderLogEntry,
+  type SpiderStatus
+} from '@/service/api/spider';
 
 const IconifyIcon = Icon;
+const message = useMessage();
 
 // ============ 参数配置 ============
-const articleCount = ref(5);
+const articleCount = ref(10);
 const delaySeconds = ref(1);
-const selectedSource = ref('chinanews');
+const selectedSource = ref('');
 const sourceOptions = ref([{ label: '中国新闻网', value: 'chinanews' }]);
 
 // ============ 状态管理 ============
 const starting = ref(false);
 const stopping = ref(false);
 const loadingHistory = ref(false);
-const spiderLogs = ref<Array<{
-  id: number;
-  time: string;
-  level: string;
-  type: 'info' | 'success' | 'error' | 'warning';
-  message: string;
-}>>([]);
+const spiderLogs = ref<Array<SpiderLogEntry & { id: number }>>([]);
 const crawlHistory = ref<Array<any>>([]);
 const currentTaskId = ref<string>('');
 const progress = ref(0);
 const progressStatus = ref<'success' | 'error' | 'warning' | 'default'>('default');
-const currentMessage = ref('');
+const currentMessage = ref('准备就绪');
 const logFilter = ref<'all' | 'info' | 'success' | 'error'>('all');
 const logScrollbarRef = ref<any>(null);
-const logContainerRef = ref<HTMLElement | null>(null);
 const hasTaskEnded = ref(false);
-
-// 使用本地状态管理运行状态，不依赖 store
-const runningTaskIds = ref<Set<string>>(new Set());
 
 // 当前运行统计
 const currentStats = ref({
   scraped: 0,
+  target: 0,
+  errors: 0,
+  speed: 0,
+  eta: '',
+  elapsed: 0,
 });
+
+// 运行状态
+const isRunning = ref(false);
 
 // 日志ID计数器
 let logIdCounter = 0;
 
 // ============ 计算属性 ============
-const isRunning = computed(() => {
-  return currentTaskId.value && runningTaskIds.value.has(currentTaskId.value);
+const statusType = computed(() => {
+  if (isRunning.value) return 'success';
+  if (hasTaskEnded.value) return progressStatus.value === 'error' ? 'error' : 'default';
+  return 'default';
 });
 
-// 优化：使用缓存避免重复过滤
+const statusIcon = computed(() => {
+  if (isRunning.value) return 'ep:loading';
+  if (hasTaskEnded.value) return progressStatus.value === 'error' ? 'ep:circle-close' : 'ep:circle-check';
+  return 'ep:circle-check';
+});
+
+const statusText = computed(() => {
+  if (isRunning.value) return '运行中';
+  if (hasTaskEnded.value) return '已完成';
+  return '就绪';
+});
+
 const displayLogs = computed(() => {
   if (logFilter.value === 'all') return spiderLogs.value;
   return spiderLogs.value.filter(log => {
@@ -273,29 +318,66 @@ const displayLogs = computed(() => {
 
 // ============ 方法 ============
 function getLogTagType(type: string) {
-  const map: Record<string, any> = { info: 'default', success: 'success', error: 'error', warning: 'warning' };
+  const map: Record<string, any> = { 
+    info: 'default', 
+    success: 'success', 
+    error: 'error', 
+    warning: 'warning' 
+  };
   return map[type] || 'default';
 }
 
 function getHistoryType(status: string) {
-  const map: Record<string, any> = { success: 'success', failed: 'error', running: 'info', stopped: 'warning' };
+  const map: Record<string, any> = { 
+    success: 'success', 
+    failed: 'error', 
+    running: 'info', 
+    stopped: 'warning',
+    completed: 'success',
+    timeout: 'warning'
+  };
   return map[status] || 'default';
 }
 
 function getStatusType(status: string) {
-  const map: Record<string, any> = { success: 'success', failed: 'error', running: 'info', stopped: 'warning' };
+  const map: Record<string, any> = { 
+    success: 'success', 
+    failed: 'error', 
+    running: 'info', 
+    stopped: 'warning',
+    completed: 'success',
+    timeout: 'warning'
+  };
   return map[status] || 'default';
 }
 
 function getStatusText(status: string) {
-  const map: Record<string, string> = { success: '成功', failed: '失败', running: '运行中', stopped: '已停止' };
+  const map: Record<string, string> = { 
+    success: '成功', 
+    failed: '失败', 
+    running: '运行中', 
+    stopped: '已停止',
+    completed: '完成',
+    timeout: '超时'
+  };
   return map[status] || status;
 }
 
 function formatTime(timeStr: string) {
   if (!timeStr) return '-';
   const date = new Date(timeStr);
-  return date.toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString('zh-CN', { 
+    month: 'short', 
+    day: 'numeric', 
+    hour: '2-digit', 
+    minute: '2-digit' 
+  });
+}
+
+function formatLogTime(timeStr: string) {
+  if (!timeStr) return '--:--:--';
+  const date = new Date(timeStr);
+  return date.toLocaleTimeString('zh-CN', { hour12: false });
 }
 
 function formatDuration(start: string, end: string) {
@@ -304,46 +386,37 @@ function formatDuration(start: string, end: string) {
   const seconds = Math.floor(diff / 1000);
   if (seconds < 60) return `${seconds}秒`;
   const minutes = Math.floor(seconds / 60);
-  return `${minutes}分钟`;
+  if (minutes < 60) return `${minutes}分钟`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}小时${minutes % 60}分钟`;
 }
 
-// 优化：使用 requestAnimationFrame 批量处理滚动
-let scrollRafId: number | null = null;
+function formatElapsed(seconds: number) {
+  if (seconds < 60) return `${seconds}秒`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}分钟`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}小时${minutes % 60}分钟`;
+}
 
-function scheduleScroll() {
-  if (scrollRafId !== null) return;
-  scrollRafId = requestAnimationFrame(() => {
-    scrollRafId = null;
+function addLog(log: SpiderLogEntry) {
+  logIdCounter++;
+  spiderLogs.value.push({ ...log, id: logIdCounter });
+  
+  // 限制日志数量
+  if (spiderLogs.value.length > 500) {
+    spiderLogs.value = spiderLogs.value.slice(-400);
+  }
+  
+  // 自动滚动到底部
+  setTimeout(() => {
     if (logScrollbarRef.value) {
       const container = logScrollbarRef.value.$el.querySelector('.n-scrollbar-container');
       if (container) {
         container.scrollTop = container.scrollHeight;
       }
     }
-  });
-}
-
-function addLog(message: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') {
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString('zh-CN', { hour12: false });
-  const levelMap = { info: 'INFO', success: 'SUCCESS', error: 'ERROR', warning: 'WARN' };
-  
-  logIdCounter++;
-  spiderLogs.value.push({
-    id: logIdCounter,
-    time: timeStr,
-    level: levelMap[type],
-    type,
-    message
-  });
-  
-  // 限制日志数量，避免内存泄漏
-  if (spiderLogs.value.length > 500) {
-    spiderLogs.value = spiderLogs.value.slice(-400);
-  }
-  
-  // 使用 RAF 优化滚动性能
-  scheduleScroll();
+  }, 10);
 }
 
 function clearLogs() {
@@ -355,12 +428,22 @@ async function refreshHistory() {
   if (loadingHistory.value) return;
   loadingHistory.value = true;
   try {
-    const res = await get('/spiders/history');
+    const res = await fetchSpiders();
     if (res.data) {
-      crawlHistory.value = res.data;
+      // 更新新闻源列表
+      sourceOptions.value = res.data.map((s: any) => ({
+        label: s.source_name,
+        value: s.name
+      }));
+    }
+    
+    // 获取历史记录
+    const historyRes = await fetch('/api/spiders/history').then(r => r.json());
+    if (historyRes.data) {
+      crawlHistory.value = historyRes.data;
     }
   } catch (error) {
-    console.error('获取历史失败:', error);
+    console.error('刷新失败:', error);
   } finally {
     loadingHistory.value = false;
   }
@@ -370,36 +453,51 @@ async function refreshHistory() {
 async function handleStartSpider() {
   if (isRunning.value || starting.value) return;
   
+  if (!selectedSource.value) {
+    message.warning('请先选择新闻源');
+    return;
+  }
+  
   starting.value = true;
   hasTaskEnded.value = false;
   spiderLogs.value = [];
-  currentStats.value.scraped = 0;
   logIdCounter = 0;
   
-  addLog(`🚀 启动爬虫 - ${articleCount.value}篇文章，延迟${delaySeconds.value}秒`, 'info');
+  // 重置统计
+  currentStats.value = {
+    scraped: 0,
+    target: articleCount.value,
+    errors: 0,
+    speed: 0,
+    eta: '',
+    elapsed: 0,
+  };
   
   try {
-    const { data } = await startSpider(selectedSource.value, articleCount.value, delaySeconds.value);
+    const { data } = await startSpider(
+      selectedSource.value, 
+      articleCount.value, 
+      delaySeconds.value
+    );
     
     if (data?.task_id) {
       currentTaskId.value = data.task_id;
       progress.value = 0;
       progressStatus.value = 'default';
-      currentMessage.value = '正在初始化...';
+      currentMessage.value = '正在启动...';
       
-      // 使用本地 Set 管理运行状态
-      runningTaskIds.value.add(data.task_id);
+      isRunning.value = true;
       
-      addLog('✅ 爬虫启动成功', 'success');
+      message.success('爬虫启动成功');
       startPolling();
       
       // 延迟刷新历史
       setTimeout(refreshHistory, 2000);
     } else {
-      addLog('❌ 启动失败：未获取到任务ID', 'error');
+      message.error('启动失败：未获取到任务ID');
     }
   } catch (error: any) {
-    addLog(`❌ 启动失败: ${error.message || '未知错误'}`, 'error');
+    message.error(`启动失败: ${error.message || '未知错误'}`);
     console.error('启动爬虫错误:', error);
   } finally {
     starting.value = false;
@@ -410,22 +508,22 @@ async function handleStopSpider() {
   if (!currentTaskId.value || stopping.value) return;
   
   stopping.value = true;
-  addLog('⏹️ 正在停止爬虫...', 'warning');
   
   try {
     await stopSpiderTask(currentTaskId.value);
-    runningTaskIds.value.delete(currentTaskId.value);
-    hasTaskEnded.value = true;
-    progress.value = 100;
-    addLog('✋ 爬虫已停止', 'warning');
+    message.info('爬虫已停止');
     
-    // 停止轮询
+    isRunning.value = false;
+    hasTaskEnded.value = true;
+    progress.value = 0;
+    progressStatus.value = 'warning';
+    currentMessage.value = '已停止';
+    
     stopPolling();
     
     setTimeout(refreshHistory, 1000);
   } catch (error: any) {
-    addLog(`❌ 停止失败: ${error.message || '未知错误'}`, 'error');
-    console.error('停止爬虫错误:', error);
+    message.error(`停止失败: ${error.message || '未知错误'}`);
   } finally {
     stopping.value = false;
   }
@@ -433,20 +531,36 @@ async function handleStopSpider() {
 
 // ============ 轮询控制 ============
 let pollInterval: ReturnType<typeof setInterval> | null = null;
-let pollCount = 0;
-const MAX_POLL_COUNT = 240; // 最多轮询240次 (6分钟 @ 1.5秒间隔)
+let logOffset = 0;
 
 function stopPolling() {
   if (pollInterval) {
     clearInterval(pollInterval);
     pollInterval = null;
   }
-  pollCount = 0;
+}
+
+async function fetchLogs(taskId: string) {
+  try {
+    const res = await getSpiderLogs(taskId, logOffset, 50);
+    if (res.data?.logs?.length) {
+      const newLogs = res.data.logs;
+      newLogs.forEach(log => addLog(log));
+      logOffset += newLogs.length;
+    }
+  } catch (error) {
+    // 静默失败，继续轮询状态
+  }
 }
 
 function startPolling() {
   stopPolling();
-  pollCount = 0;
+  logOffset = 0;
+  
+  // 立即获取一次日志
+  if (currentTaskId.value) {
+    fetchLogs(currentTaskId.value);
+  }
   
   pollInterval = setInterval(async () => {
     if (!currentTaskId.value) {
@@ -454,65 +568,61 @@ function startPolling() {
       return;
     }
     
-    pollCount++;
-    
-    // 防止无限轮询
-    if (pollCount > MAX_POLL_COUNT) {
-      console.warn('轮询次数超过上限，自动停止');
-      addLog('⚠️ 监控超时，请手动刷新状态', 'warning');
-      stopPolling();
-      runningTaskIds.value.delete(currentTaskId.value);
-      hasTaskEnded.value = true;
-      return;
-    }
-    
     try {
-      const res = await getSpiderStatus(currentTaskId.value);
-      if (res.data) {
-        const status = res.data;
+      // 并行获取状态和日志
+      const [statusRes] = await Promise.all([
+        getSpiderStatus(currentTaskId.value),
+        fetchLogs(currentTaskId.value),
+      ]);
+      
+      if (statusRes.data) {
+        const status: SpiderStatus = statusRes.data;
+        
+        // 更新进度
         progress.value = status.progress || 0;
         currentMessage.value = status.message || '';
         
-        if (status.scraped !== undefined) {
-          currentStats.value.scraped = status.scraped;
-        }
+        // 更新统计
+        currentStats.value = {
+          scraped: status.scraped || 0,
+          target: status.target_count || articleCount.value,
+          errors: status.errors || 0,
+          speed: status.speed || 0,
+          eta: status.eta || '',
+          elapsed: status.elapsed || 0,
+        };
         
-        const msg = status.message || '';
-        // 只在状态变化时添加日志，避免刷屏
-        if (msg && msg !== currentMessage.value) {
-          if (msg.includes('完成') || msg.includes('成功')) {
-            addLog(`✅ ${msg}`, 'success');
-            progressStatus.value = 'success';
-          } else if (msg.includes('失败') || msg.includes('错误')) {
-            addLog(`❌ ${msg}`, 'error');
-            progressStatus.value = 'error';
-          }
+        // 更新进度条状态
+        if (status.status === 'completed' || status.status === 'success') {
+          progressStatus.value = 'success';
+        } else if (status.status === 'failed') {
+          progressStatus.value = 'error';
+        } else if (status.status === 'stopped') {
+          progressStatus.value = 'warning';
         }
         
         // 任务结束
-        if (['completed', 'failed', 'stopped'].includes(status.status)) {
-          stopPolling();
-          runningTaskIds.value.delete(currentTaskId.value);
+        if (['completed', 'failed', 'stopped', 'timeout'].includes(status.status)) {
+          isRunning.value = false;
           hasTaskEnded.value = true;
+          stopPolling();
           
-          if (status.status === 'completed') {
-            progress.value = 100;
-            progressStatus.value = 'success';
-            addLog('🎉 采集任务完成', 'success');
+          // 最后再获取一次日志
+          fetchLogs(currentTaskId.value);
+          
+          if (status.status === 'completed' || status.status === 'success') {
+            message.success(`采集完成！共 ${status.scraped} 篇文章`);
           } else if (status.status === 'failed') {
-            progressStatus.value = 'error';
+            message.error('采集失败');
           }
           
           setTimeout(refreshHistory, 1000);
         }
       }
     } catch (error: any) {
-      // 网络错误时减少日志输出
-      if (pollCount % 5 === 0) {
-        console.error('获取状态失败:', error.message);
-      }
+      console.error('获取状态失败:', error.message);
     }
-  }, 2000); // 增加到2秒间隔，减轻服务器压力
+  }, 1500); // 1.5秒轮询一次
 }
 
 async function loadSpiders() {
@@ -540,9 +650,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopPolling();
-  if (scrollRafId !== null) {
-    cancelAnimationFrame(scrollRafId);
-  }
 });
 </script>
 
@@ -577,11 +684,16 @@ onUnmounted(() => {
   gap: 16px;
 }
 
-.form-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  align-items: flex-end;
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .form-item {
@@ -593,24 +705,53 @@ onUnmounted(() => {
 .form-item label {
   font-size: 13px;
   color: #666;
+  font-weight: 500;
+}
+
+.form-item .required {
+  color: #d03050;
+}
+
+.form-hint {
+  font-size: 11px;
+  color: #999;
 }
 
 .action-row {
   display: flex;
   gap: 12px;
   align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #f0f0f0;
 }
 
 .progress-area {
   margin-top: 8px;
+  padding: 12px;
+  background: #f8f8f8;
+  border-radius: 8px;
+}
+
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.progress-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #333;
+}
+
+.progress-detail {
+  font-size: 12px;
+  color: #666;
 }
 
 .progress-info {
-  display: flex;
-  justify-content: space-between;
   margin-top: 8px;
-  font-size: 13px;
-  color: #666;
 }
 
 .split-layout {
@@ -641,7 +782,7 @@ onUnmounted(() => {
 .log-container {
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
   padding: 4px;
 }
 
@@ -649,14 +790,19 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 2px 0;
-  border-bottom: 1px solid #f0f0f0;
+  padding: 4px 0;
+  border-bottom: 1px solid #f5f5f5;
+}
+
+.log-line:hover {
+  background: #f8f8f8;
 }
 
 .log-time {
   color: #999;
   min-width: 64px;
   flex-shrink: 0;
+  font-size: 11px;
 }
 
 .log-level {
@@ -669,6 +815,7 @@ onUnmounted(() => {
   flex: 1;
   word-break: break-all;
   white-space: pre-wrap;
+  color: #333;
 }
 
 .log-info .log-message { color: #333; }
@@ -676,11 +823,8 @@ onUnmounted(() => {
 .log-error .log-message { color: #d03050; }
 .log-warning .log-message { color: #f0a020; }
 
-.log-empty, .history-empty {
-  text-align: center;
-  color: #999;
+.log-empty {
   padding: 40px 0;
-  font-size: 14px;
 }
 
 .history-timeline {
@@ -730,6 +874,13 @@ onUnmounted(() => {
   margin-top: 4px;
 }
 
+.history-empty {
+  text-align: center;
+  color: #999;
+  padding: 20px 0;
+  font-size: 14px;
+}
+
 .animate-spin {
   animation: spin 1s linear infinite;
 }
@@ -744,9 +895,8 @@ onUnmounted(() => {
     flex-direction: column;
   }
   
-  .form-row {
-    flex-direction: column;
-    align-items: flex-start;
+  .form-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

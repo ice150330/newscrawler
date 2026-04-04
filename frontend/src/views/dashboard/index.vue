@@ -61,9 +61,19 @@
       <div class="chart-col-side">
         <n-card title="情感多维分析" size="small" class="chart-card">
           <template #header-extra>
-            <n-tag :type="dominantSentiment === 'positive' ? 'success' : dominantSentiment === 'negative' ? 'error' : 'warning'" size="small">
-              {{ dominantSentimentText }}
-            </n-tag>
+            <n-space>
+              <n-button 
+                size="tiny" 
+                :loading="refreshingStats"
+                @click="handleRefreshStats"
+                title="刷新统计数据（修复空白图表）"
+              >
+                <iconify-icon icon="ep:refresh" />
+              </n-button>
+              <n-tag :type="dominantSentiment === 'positive' ? 'success' : dominantSentiment === 'negative' ? 'error' : 'warning'" size="small">
+                {{ dominantSentimentText }}
+              </n-tag>
+            </n-space>
           </template>
           <div ref="sentimentRadarRef" class="chart-small" />
         </n-card>
@@ -559,6 +569,24 @@ async function handleTrendDaysChange(days: number) {
 function handleCardClick(type: string) {
   if (type === 'today') {
     statsStore.fetchStats();
+  }
+}
+
+// 刷新统计数据
+const refreshingStats = ref(false);
+async function handleRefreshStats() {
+  refreshingStats.value = true;
+  try {
+    await statsStore.refreshStats(trendDays.value);
+    // 重新获取趋势数据
+    trendData.value = await statsStore.fetchTrend(trendDays.value);
+    // 重新初始化图表
+    initAllCharts();
+    alert('统计数据已刷新');
+  } catch (error) {
+    alert('刷新失败: ' + (error as Error).message);
+  } finally {
+    refreshingStats.value = false;
   }
 }
 

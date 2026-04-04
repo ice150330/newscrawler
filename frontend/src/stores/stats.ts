@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue';
 import { defineStore } from 'pinia';
-import { fetchStats, fetchTrend, fetchTopKeywords, fetchSourceDistribution } from '@/service/api';
+import { fetchStats, fetchTrend, fetchTopKeywords, fetchSourceDistribution, refreshStats } from '@/service/api';
 import type { StatsData, Keyword, SentimentTrend } from '@/typings/api';
 
 export const useStatsStore = defineStore('stats', () => {
@@ -86,6 +86,15 @@ export const useStatsStore = defineStore('stats', () => {
     ];
   });
 
+  // 刷新统计数据
+  async function refreshStatsData(days: number = 7) {
+    const res = await refreshStats(days);
+    // 刷新后重新获取数据
+    await fetchTrendData(days);
+    await fetchStatsData();
+    return res.data;
+  }
+
   return {
     stats,
     loading,
@@ -97,6 +106,7 @@ export const useStatsStore = defineStore('stats', () => {
     fetchStats: fetchStatsData,
     fetchKeywords,
     fetchSources,
-    fetchTrend: fetchTrendData
+    fetchTrend: fetchTrendData,
+    refreshStats: refreshStatsData
   };
 });

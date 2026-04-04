@@ -49,6 +49,11 @@ export function fetchStats(): Promise<ApiResponse<StatsData>> {
   return request.get('/stats');
 }
 
+// 刷新统计数据
+export function refreshStats(days: number = 7): Promise<ApiResponse<{ updated: number; records: any[] }>> {
+  return request.post(`/stats/refresh?days=${days}`);
+}
+
 // 情感趋势（后端路由为 /sentiment/trend）
 export function fetchTrend(days: number = 7): Promise<ApiResponse<Array<{ date: string; positive: number; negative: number; neutral: number; avg_sentiment: number }>>> {
   return request.get('/sentiment/trend', { params: { days } });

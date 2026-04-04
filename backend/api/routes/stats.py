@@ -9,6 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database.models import get_db_session, NewsArticle, SentimentAnalysis
+from database.stats_updater import update_daily_stats, update_all_stats
 from api.schemas import ResponseModel, StatsData, SentimentStats, SentimentData, TrendData, Keyword as KeywordSchema
 
 router = APIRouter()
@@ -167,3 +168,44 @@ async def get_hot_keywords_stats(
     ]
 
     return ResponseModel(data=data)
+
+
+@router.post("/stats/refresh", response_model=ResponseModel)
+async def refresh_stats(days: int = Query(7, ge=1, le=30)):
+    """
+    手动刷新统计数据
+    
+    参数:
+    - days: 刷新最近几天的数据 (1-30)
+    
+    用于在爬虫完成后更新统计数据，或修复空白图表
+    """
+    try:
+        results = update_all_stats(days)
+        return ResponseModel(
+            data={
+                "updated": len(results),
+                "records": results,
+            },
+            message=f"成功更新 {len(results)} 天的统计数据"
+        )
+    except Exception as e:
+        return ResponseModel(success=False, message=f"更新失败: {str(e)}")
+
+
+@router.post("/stats/refresh/{date}", response_model=ResponseModel)
+async def refresh_date_stats(date: str):
+    """
+    刷新指定日期的统计数据
+    
+    参数:
+    - date: 日期格式 YYYY-MM-DD
+    """
+    try:
+        result = update_daily_stats(date)
+        return ResponseModel(
+            data=result,
+            message=f"成功更新 {date} 的统计数据"
+        )
+    except Exception as e:
+        return ResponseModel(success=False, message=f"更新失败: {str(e)}")
