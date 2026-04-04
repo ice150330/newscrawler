@@ -175,7 +175,7 @@
             </div>
             <div v-if="displayLogs.length === 0" class="log-empty">
               <n-empty 
-                :description="isRunning ? '等待日志输出...' : '点击"开始采集"启动爬虫任务'" 
+                :description="isRunning ? '等待日志输出...' : '点击「开始采集」启动爬虫任务'" 
                 size="small"
               />
             </div>
