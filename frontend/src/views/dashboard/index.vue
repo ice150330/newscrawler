@@ -211,19 +211,29 @@ const totalGrowthRate = computed(() => {
 function initTrendChart() {
   if (!trendChartRef.value) return;
   
-  let dates: string[] = [];
-  let values: number[] = [];
-  
-  if (trendData.value.length > 0) {
-    dates = trendData.value.map(d => d.date.slice(5));
-    values = trendData.value.map(d => d.count);
-  }
-  
   if (!trendChart) {
     trendChart = echarts.init(trendChartRef.value);
   }
   
+  // 如果没有数据，显示空状态
+  if (trendData.value.length === 0) {
+    trendChart.setOption({
+      title: {
+        text: '暂无数据',
+        left: 'center',
+        top: 'center',
+        textStyle: { color: '#999', fontSize: 14 }
+      },
+      series: []
+    }, true);
+    return;
+  }
+  
+  const dates = trendData.value.map(d => d.date.slice(5));
+  const values = trendData.value.map(d => d.count);
+  
   trendChart.setOption({
+    title: { show: false },
     tooltip: { 
       trigger: 'axis',
       axisPointer: { type: 'cross' }
@@ -261,7 +271,7 @@ function initTrendChart() {
   });
 }
 
-// 情感雷达图 - 基于真实数据
+// 情感雷达图 - 基于真实数据（仅3维度）
 function initSentimentRadarChart() {
   if (!sentimentRadarRef.value) return;
   
@@ -273,14 +283,8 @@ function initSentimentRadarChart() {
   const neutralRatio = total > 0 ? Math.round((s.neutral / total) * 100) : 0;
   const negativeRatio = total > 0 ? Math.round((s.negative / total) * 100) : 0;
   
-  // 计算活跃度（基于今日数据与总数据的比例）
-  const todayRatio = statsStore.stats.total_articles > 0 
-    ? Math.round((statsStore.stats.today_articles / statsStore.stats.total_articles) * 1000) 
-    : 0;
-  
-  // 计算多样性（基于数据源数量）
-  const sourceCount = Object.keys(statsStore.stats.sources).length;
-  const diversityScore = Math.min(sourceCount * 20, 100);
+  // 获取最大值用于设置 radar 的 max
+  const maxVal = Math.max(positiveRatio, neutralRatio, negativeRatio, 10);
   
   if (!sentimentRadarChart) {
     sentimentRadarChart = echarts.init(sentimentRadarRef.value);
@@ -290,17 +294,15 @@ function initSentimentRadarChart() {
     tooltip: {
       trigger: 'item',
       formatter: (params: any) => {
-        const indicators = ['正面占比', '中性占比', '负面占比', '活跃度', '多样性'];
+        const indicators = ['正面', '中性', '负面'];
         return params.value.map((v: number, i: number) => `${indicators[i]}: ${v}%`).join('<br>');
       }
     },
     radar: {
       indicator: [
-        { name: '正面', max: 100 },
-        { name: '中性', max: 100 },
-        { name: '负面', max: 100 },
-        { name: '活跃', max: 100 },
-        { name: '多样', max: 100 }
+        { name: '正面', max: maxVal },
+        { name: '中性', max: maxVal },
+        { name: '负面', max: maxVal }
       ],
       center: ['50%', '55%'],
       radius: '65%',
@@ -317,7 +319,7 @@ function initSentimentRadarChart() {
     series: [{
       type: 'radar',
       data: [{
-        value: [positiveRatio, neutralRatio, negativeRatio, todayRatio, diversityScore],
+        value: [positiveRatio, neutralRatio, negativeRatio],
         name: '情感分布',
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -439,23 +441,32 @@ function initSentimentTrendChart() {
   if (!sentimentTrendRef.value) return;
   
   const trend = statsStore.sentimentTrend;
-  let dates: string[] = [];
-  let positiveData: number[] = [];
-  let neutralData: number[] = [];
-  let negativeData: number[] = [];
-  
-  if (trend.length > 0) {
-    dates = trend.map(d => d.date.slice(5));
-    positiveData = trend.map(d => d.positive);
-    neutralData = trend.map(d => d.neutral);
-    negativeData = trend.map(d => d.negative);
-  }
   
   if (!sentimentTrendChart) {
     sentimentTrendChart = echarts.init(sentimentTrendRef.value);
   }
   
+  // 如果没有数据，显示空状态
+  if (trend.length === 0) {
+    sentimentTrendChart.setOption({
+      title: {
+        text: '暂无数据',
+        left: 'center',
+        top: 'center',
+        textStyle: { color: '#999', fontSize: 12 }
+      },
+      series: []
+    }, true);
+    return;
+  }
+  
+  const dates = trend.map(d => d.date.slice(5));
+  const positiveData = trend.map(d => d.positive || 0);
+  const neutralData = trend.map(d => d.neutral || 0);
+  const negativeData = trend.map(d => d.negative || 0);
+  
   sentimentTrendChart.setOption({
+    title: { show: false },
     tooltip: { 
       trigger: 'axis', 
       axisPointer: { type: 'cross' } 

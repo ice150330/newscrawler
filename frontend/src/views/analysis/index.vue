@@ -444,15 +444,42 @@ function initCharts() {
       }
       
       const trend = statsStore.sentimentTrend
-      const dates = trend.length > 0 ? trend.map(d => d.date.slice(5)) : []
-      const positiveData = trend.map(d => d.positive)
-      const negativeData = trend.map(d => d.negative)
+      
+      // 确保有数据再渲染
+      if (trend.length === 0) {
+        trendChart.setOption({
+          title: {
+            text: '暂无数据',
+            left: 'center',
+            top: 'center',
+            textStyle: { color: '#999', fontSize: 14 }
+          },
+          series: []
+        })
+        return
+      }
+      
+      const dates = trend.map(d => d.date.slice(5))
+      const positiveData = trend.map(d => d.positive || 0)
+      const negativeData = trend.map(d => d.negative || 0)
       
       trendChart.setOption({
-        tooltip: { trigger: 'axis' },
-        grid: { left: 8, right: 16, top: 16, bottom: 24, containLabel: true },
+        title: { show: false },
+        tooltip: { 
+          trigger: 'axis',
+          axisPointer: { type: 'cross' }
+        },
+        legend: {
+          data: ['正面', '负面'],
+          bottom: 0,
+          itemWidth: 10,
+          itemHeight: 10,
+          textStyle: { fontSize: 10 }
+        },
+        grid: { left: 8, right: 16, top: 16, bottom: 32, containLabel: true },
         xAxis: { 
           type: 'category', 
+          boundaryGap: false,
           data: dates,
           axisLabel: { fontSize: 10, color: '#8c8c8c' },
           axisLine: { lineStyle: { color: '#e8e8e8' } }
@@ -465,8 +492,32 @@ function initCharts() {
           splitLine: { lineStyle: { color: '#f5f5f5' } }
         },
         series: [
-          { name: '正面', type: 'line', smooth: true, data: positiveData, itemStyle: { color: '#18a058' }},
-          { name: '负面', type: 'line', smooth: true, data: negativeData, itemStyle: { color: '#d03050' }}
+          { 
+            name: '正面', 
+            type: 'line', 
+            smooth: true, 
+            data: positiveData, 
+            itemStyle: { color: '#18a058' },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: 'rgba(24, 144, 255, 0.3)' },
+                { offset: 1, color: 'rgba(24, 144, 255, 0.02)' }
+              ])
+            }
+          },
+          { 
+            name: '负面', 
+            type: 'line', 
+            smooth: true, 
+            data: negativeData, 
+            itemStyle: { color: '#d03050' },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: 'rgba(208, 48, 80, 0.3)' },
+                { offset: 1, color: 'rgba(208, 48, 80, 0.02)' }
+              ])
+            }
+          }
         ]
       })
     }
@@ -549,7 +600,13 @@ onUnmounted(() => {
   distributionChart?.dispose()
 })
 
+// 监听数据变化，重新初始化图表
 watch(() => statsStore.stats, () => {
+  initCharts()
+}, { deep: true })
+
+// 监听情感趋势数据变化
+watch(() => statsStore.sentimentTrend, () => {
   initCharts()
 }, { deep: true })
 </script>
